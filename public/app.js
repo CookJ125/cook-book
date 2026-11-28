@@ -112,7 +112,7 @@ function go(name, extra) {
   window.scrollTo(0, 0);
 }
 
-const back = (to, label = "Back") => h("button", { class: "back", onclick: () => go(to) }, `‹ ${label}`);
+const back = (to, label = "Back", extra) => h("button", { class: "back", onclick: () => go(to, extra) }, `‹ ${label}`);
 const heading = (title, sub) => h("div", { class: "top" }, h("h1", {}, title), sub ? h("p", {}, sub) : null);
 const wordmark = () => h("span", { class: "wordmark" }, h("span", { class: "cook" }, "Cook"), "Book");
 
@@ -272,7 +272,7 @@ function typeIt() {
   const box = h("textarea", { class: "field", placeholder: "Like: milk, 2 cans of black beans, and a bag of rice", "aria-label": "What to add" }, view.text || "");
   setTimeout(() => box.focus(), 50);
   return [
-    back("add"),
+    view.keep ? back("review", "Back to the list", view.keep) : back("add"),
     heading(view.say ? "Say it" : "Type it", view.say ? "Tap the 🎤 microphone on the keyboard, then talk." : "List everything, with commas or \"and\"."),
     box,
     h("button", { class: "btn primary center", style: "margin-top:12px", onclick: () => box.value.trim() && readText(box.value) }, "Next"),
@@ -283,26 +283,31 @@ function busy() {
   return h("div", { class: "busy" }, h("div", { class: "spinner" }), view.text || "One moment…");
 }
 
-/** A file picker for photos. Shelf photos allow picking several at once. */
-function photoInput(mode, existing) {
+/** A file picker for photos. Shelf photos allow picking several at once. keep: the review list to add to. */
+function photoInput(mode, keep) {
   return h("input", {
     type: "file", accept: "image/*", class: "sr", multiple: mode === "shelf",
-    onchange: (e) => e.target.files.length && readPhotos([...e.target.files], mode, existing || []),
+    onchange: (e) => e.target.files.length && readPhotos([...e.target.files], mode, keep),
   });
 }
 
+/** The review list being checked, so more can be added to it from another screen. */
+const keepReview = () => ({ items: view.items, mode: view.mode, skipped: view.skipped, printedCount: view.printedCount });
+
 /** Read one or more photos in turn, then show everything on one review screen. */
-async function readPhotos(files, mode, existing) {
+async function readPhotos(files, photoMode, keep) {
+  const existing = keep ? keep.items : [];
+  const mode = keep ? keep.mode : photoMode;
   const found = [...existing];
-  let skipped = [];
-  let printedCount = null;
+  let skipped = keep?.skipped || [];
+  let printedCount = keep?.printedCount ?? null;
   let failed = 0;
   let lastError = "";
   for (let n = 0; n < files.length; n++) {
-    const what = mode === "receipt" ? "Reading the receipt" : mode === "shelf" ? "Looking at the shelf" : "Looking at the photo";
+    const what = photoMode === "receipt" ? "Reading the receipt" : photoMode === "shelf" ? "Looking at the shelf" : "Looking at the photo";
     go("busy", { text: files.length > 1 ? `${what}… (photo ${n + 1} of ${files.length})` : `${what}…` });
     try {
-      const r = await api("POST", "read", { image: await shrink(files[n], mode === "item" ? 1600 : 2000), mode });
+      const r = await api("POST", "read", { image: await shrink(files[n], photoMode === "item" ? 1600 : 2000), mode: photoMode });
       found.push(...r.items);
       skipped = skipped.concat(r.skipped || []);
       if (typeof r.printedCount === "number") printedCount = r.printedCount;
@@ -313,9 +318,9 @@ async function readPhotos(files, mode, existing) {
     }
   }
   if (found.length === existing.length) {
-    if (existing.length) go("review", { items: found, mode });
+    if (keep) go("review", keep);
     else go("add");
-    toast(lastError || (mode === "receipt" ? "CookBook didn't find any food on that receipt." : "CookBook didn't see any food in that photo."));
+    toast(lastError || (photoMode === "receipt" ? "CookBook didn't find any food on that receipt." : "CookBook didn't see any food in that photo."));
     return;
   }
   go("review", { items: found, mode, skipped, printedCount });
@@ -323,14 +328,14 @@ async function readPhotos(files, mode, existing) {
 }
 
 async function readText(text) {
-  const say = view.say;
+  const { say, keep } = view;
   go("busy", { text: "Reading…" });
   try {
     const r = await api("POST", "read", { text });
     if (!r.items.length) throw new Error("CookBook didn't find anything to add.");
-    go("review", { items: r.items });
+    go("review", keep ? { ...keep, items: [...keep.items, ...r.items] } : { items: r.items });
   } catch (e) {
-    go("typeIt", { text, say });
+    go("typeIt", { text, say, keep });
     toast(e.message);
   }
 }
@@ -399,8 +404,15 @@ function review() {
     heading("Check these", view.mode === "receipt" ? "Same order as your receipt. Fix any names, and tap ✕ on anything that's wrong." : "Fix any names, and tap ✕ on anything that's wrong."),
     view.mode === "receipt" ? receiptCount(items, view.skipped || [], view.printedCount) : null,
     rows,
-    view.mode === "shelf" ? h("label", { class: "btn center" }, icon("camera", 22), "Add another shelf photo", photoInput("shelf", items)) : null,
-    h("button", { class: "btn center", onclick: () => { items.push({ name: "", location: "pantry", kind: "level", count: 1 }); view.focus = true; render(); } }, "+ Type one in"),
+    h("h2", { class: "label" }, "Add more to this list"),
+    h("div", { class: "add-more" },
+      h("button", { class: "btn", onclick: () => go("typeIt", { say: true, keep: keepReview() }) }, h("span", { class: "ic" }, icon("mic")), "Say it"),
+      h("button", { class: "btn", onclick: () => go("typeIt", { keep: keepReview() }) }, h("span", { class: "ic" }, icon("keyboard")), "Type it"),
+      h("label", { class: "btn" }, h("span", { class: "ic" }, icon("camera")), "Photo of one thing", photoInput("item", keepReview())),
+      view.mode === "shelf" ? h("label", { class: "btn" }, h("span", { class: "ic" }, icon("shelf")), "Another shelf", photoInput("shelf", keepReview())) : null),
+    items.length && items.every((i) => i.location === "leftovers")
+      ? h("button", { class: "btn center", onclick: () => { items.push({ name: "", location: "leftovers", kind: "level", count: 1 }); view.focus = true; render(); } }, "+ Another leftover")
+      : null,
     h("button", { class: "btn primary center", onclick: save, disabled: n === 0 }, n === 1 ? "Add it" : `Add these ${n}`),
   ];
 }
