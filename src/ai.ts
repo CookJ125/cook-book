@@ -5,7 +5,8 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import type { Usage } from "./spend";
 
-const MODEL = "claude-opus-5-5";
+// Sonnet: matched Opus on mom's receipts and items at half the cost (model test, 2026-11-28).
+const MODEL = "claude-sonnet-5-5";
 // Answering "do I have…?" from her own list is easy and frequent, so it uses the small, cheap model.
 const ASK_MODEL = "claude-haiku-5-5";
 
