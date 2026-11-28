@@ -10,6 +10,8 @@ describe("guessLocation", () => {
     ["Leftover chili", "leftovers"],
     ["Black beans", "pantry"],
     ["Rice", "pantry"],
+    ["Peanut butter", "pantry"],
+    ["Butter", "fridge"],
   ])("%s -> %s", (name, loc) => expect(guessLocation(name)).toBe(loc));
 });
 

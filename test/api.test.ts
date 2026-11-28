@@ -106,11 +106,30 @@ describe("to-buy list", () => {
 
 describe("reading photos and text", () => {
   it("returns what the AI read without saving it", async () => {
-    ai.photo = { ok: true, data: { items: [{ name: "Whole milk", location: "fridge", kind: "level", count: 1 }] } };
+    ai.photo = { ok: true, data: { items: [{ name: "Whole milk", location: "fridge", kind: "level", level: "full", count: 1 }] } };
     const r = await api.post("/api/read", { image: "aGVsbG8=", mode: "receipt" });
     expect(r.body.items).toHaveLength(1);
     expect(ai.calls).toEqual(["photo:receipt"]);
     expect((await api.get("/api/state")).body.items).toEqual([]);
+  });
+  it("reads a shelf photo and keeps the guessed amounts when adding", async () => {
+    ai.photo = {
+      ok: true,
+      data: {
+        items: [
+          { name: "Peanut butter", location: "pantry", kind: "level", level: "half", count: 1 },
+          { name: "Black beans", location: "pantry", kind: "count", level: "full", count: 3 },
+        ],
+      },
+    };
+    const r = await api.post("/api/read", { image: "aGVsbG8=", mode: "shelf" });
+    expect(ai.calls).toEqual(["photo:shelf"]);
+    await api.post("/api/items", { items: r.body.items });
+    const items = (await api.get("/api/state")).body.items;
+    expect(items.map((i: any) => [i.name, i.kind, i.level, i.count])).toEqual([
+      ["Black beans", "count", "full", 3],
+      ["Peanut butter", "level", "half", 1],
+    ]);
   });
   it("falls back to simple splitting for text when AI is off", async () => {
     const off = client(env, { ai: () => null });
@@ -135,6 +154,40 @@ describe("reading photos and text", () => {
     };
     const r = await api.post("/api/read", { text: "rice" });
     expect(r.body.items[0].name).toBe("Rice");
+  });
+});
+
+describe("spending caps", () => {
+  // 100k input tokens at $4/M = $0.40 per call.
+  const pricey = { ok: true as const, data: { items: [{ name: "Milk", location: "fridge" as const, kind: "level" as const, level: "full" as const, count: 1 }] }, usage: { input: 100_000, output: 0 } };
+  it("records what each AI call costs", async () => {
+    ai.photo = pricey;
+    await api.post("/api/read", { image: "aGVsbG8=" });
+    const row = await env.DB.prepare("SELECT calls, micro_usd FROM ai_spend").first<any>();
+    expect(row).toEqual({ calls: 1, micro_usd: 400_000 });
+  });
+  it("stops photo reading for the day at the daily dollar cap, with James's message", async () => {
+    env.AI_DAILY_DOLLARS = "1";
+    ai.photo = pricey;
+    for (let i = 0; i < 3; i++) expect((await api.post("/api/read", { image: "aGVsbG8=" })).status).toBe(200); // $1.20 spent
+    const r = await api.post("/api/read", { image: "aGVsbG8=" });
+    expect(r.status).toBe(503);
+    expect(r.body.error).toMatch(/^Why you usin' all my AI\? Photo reading is done for today/);
+    expect(ai.calls).toHaveLength(3);
+    // typed lists still work without AI
+    expect((await api.post("/api/read", { text: "milk" })).body.items[0].name).toBe("Milk");
+    delete env.AI_DAILY_DOLLARS;
+  });
+  it("counts the whole month for the monthly cap", async () => {
+    env.AI_MONTHLY_DOLLARS = "5";
+    const day = new Date().toISOString().slice(0, 10);
+    const earlier = `${day.slice(0, 7)}-00`; // sorts as this month, never today
+    await env.DB.prepare("INSERT INTO ai_spend (day,calls,micro_usd) VALUES (?,10,5000000)").bind(earlier).run();
+    await api.post("/api/items", { items: [{ name: "Chicken" }] });
+    const r = await api.post("/api/ideas");
+    expect(r.body.error).toMatch(/^Why you usin' all my AI\? Meal ideas are paused until next month/);
+    expect(ai.calls).toEqual([]);
+    delete env.AI_MONTHLY_DOLLARS;
   });
 });
 

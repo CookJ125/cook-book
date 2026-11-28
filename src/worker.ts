@@ -2,13 +2,16 @@
 // Everything else is the app's static files (public/), served by Cloudflare.
 import { Ai } from "./ai";
 import { checkIdeas, parseItemsText } from "./logic";
+import { capReached, capsFrom, recordSpend, type Usage } from "./spend";
 import { BadInput, findHousehold, Store } from "./store";
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   ANTHROPIC_API_KEY?: string;
-  AI_DAILY_CAP?: string;
+  AI_DAILY_CAP?: string; // AI calls per household per day (default 60)
+  AI_DAILY_DOLLARS?: string; // estimated AI spend per day, all households (default 2)
+  AI_MONTHLY_DOLLARS?: string; // estimated AI spend per calendar month, all households (default 15)
 }
 
 /** Lets tests swap in a fake AI. */
@@ -81,32 +84,45 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
   return json({ error: "not found" }, 404);
 }
 
-async function aiOrNull(env: Env, deps: Deps, store: Store): Promise<Ai | "capped" | null> {
+type Capped = { capped: "day" | "month" };
+
+/** The AI, unless it's off or a safety cap has been reached. */
+async function aiOrNull(env: Env, deps: Deps, store: Store): Promise<Ai | Capped | null> {
   const ai = deps.ai(env);
   if (!ai) return null;
-  const cap = Number(env.AI_DAILY_CAP ?? "60");
-  if (!(await store.takeAiCall(cap))) return "capped";
+  const spent = await capReached(env.DB, capsFrom(env));
+  if (spent) return { capped: spent };
+  if (!(await store.takeAiCall(Number(env.AI_DAILY_CAP ?? "60")))) return { capped: "day" };
   return ai;
 }
 
-const CAPPED = "CookBook has done a lot of reading today. Type items in for now, and try photos again tomorrow.";
+async function record(env: Env, usage: Usage | undefined) {
+  if (usage) await recordSpend(env.DB, usage);
+}
+
+// James chose the headline.
+const cappedMessage = (c: Capped, what: string) =>
+  c.capped === "month"
+    ? `Why you usin' all my AI? ${what} paused until next month. Type things in for now, or ask James.`
+    : `Why you usin' all my AI? ${what} done for today. Type things in for now, and try again tomorrow.`;
 const NO_AI = "Reading photos isn't turned on yet. Type items in for now.";
 
 /** Turn a photo or text into a list of items for the review screen. Nothing is saved here. */
 async function read(b: Record<string, unknown>, env: Env, deps: Deps, store: Store): Promise<Response> {
   const text = typeof b.text === "string" ? b.text.trim().slice(0, 2000) : "";
   const image = typeof b.image === "string" ? b.image : "";
-  const mode = b.mode === "receipt" ? "receipt" : "item";
+  const mode = b.mode === "receipt" || b.mode === "shelf" ? b.mode : "item";
   if (!text && !image) throw new BadInput("text or image is required");
   if (image.length > MAX_IMAGE_B64) throw new BadInput("That photo is too big.");
 
   const ai = await aiOrNull(env, deps, store);
-  if (ai === null || ai === "capped") {
+  if (!(ai instanceof Ai)) {
     if (text) return json({ items: parseItemsText(text), note: null });
-    return json({ error: ai === "capped" ? CAPPED : NO_AI }, 503);
+    return json({ error: ai === null ? NO_AI : cappedMessage(ai, "Photo reading is") }, 503);
   }
   try {
     const res = image ? await ai.readPhoto(image, mode) : await ai.readText(text);
+    await record(env, res.usage);
     if (!res.ok) {
       if (text) return json({ items: parseItemsText(text), note: null });
       return json({ error: "CookBook couldn't read that photo. Try again with more light, or type the items." }, 422);
@@ -131,9 +147,10 @@ async function ideas(env: Env, deps: Deps, store: Store): Promise<Response> {
 
   const ai = await aiOrNull(env, deps, store);
   if (ai === null) return json({ error: "Meal ideas aren't turned on yet." }, 503);
-  if (ai === "capped") return json({ error: "CookBook has given a lot of ideas today. Try again tomorrow." }, 503);
+  if (!(ai instanceof Ai)) return json({ error: cappedMessage(ai, "Meal ideas are") }, 503);
   try {
     const res = await ai.ideas(have, stocked);
+    await record(env, res.usage);
     if (!res.ok) return json({ error: "CookBook couldn't come up with ideas. Try again." }, 502);
     return json(checkIdeas([...have, ...stocked, "salt", "pepper", "water", "oil"], res.data.ready, res.data.missingOne));
   } catch (e) {

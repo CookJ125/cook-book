@@ -59,6 +59,7 @@ const ICONS = {
   keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   bowl: '<path d="M4 12h16a8 8 0 0 1-16 0z"/><path d="M7 9h10"/>',
+  shelf: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18"/><path d="M7 12V8h3v4M14 12V7h3v5M6 21v-5h4v5M14 21v-6h3v6"/>',
 };
 function icon(name, size = 26) {
   const wrap = document.createElement("span");
@@ -160,7 +161,7 @@ function kitchen() {
       h("button", { "aria-label": "Smaller text", disabled: idx === 0, style: "font-size:.9rem", onclick: () => setSize(idx - 1) }, "A"),
       h("button", { "aria-label": "Bigger text", disabled: idx === SIZES.length - 1, style: "font-size:1.3rem", onclick: () => setSize(idx + 1) }, "A"))),
     n === 0 && !q ? h("div", { class: "card", style: "padding:14px;margin-top:12px" },
-      h("p", { style: "margin:0 0 10px" }, "Nothing here yet. Start by adding what's in your kitchen."),
+      h("p", { style: "margin:0 0 10px" }, "Nothing here yet. The quickest start: Add, then Photo of a shelf, one shelf at a time."),
       h("button", { class: "small-btn", onclick: () => go("add") }, "+ Add food")) : null,
     Object.entries(LOC).map(([loc, label]) => {
       const list = shown.filter((i) => i.location === loc);
@@ -216,11 +217,11 @@ function removeItem(i, verb = "Deleted") {
 
 function add() {
   const photo = (mode, cls, ic, title, sub) => h("label", { class: `btn ${cls}` },
-    h("span", { class: "ic" }, icon(ic)), h("span", {}, title, h("small", {}, sub)),
-    h("input", { type: "file", accept: "image/*", class: "sr", onchange: (e) => e.target.files[0] && readPhoto(e.target.files[0], mode) }));
+    h("span", { class: "ic" }, icon(ic)), h("span", {}, title, h("small", {}, sub)), photoInput(mode));
   return [
     heading("Add food", "Pick the easiest way"),
     photo("receipt", "primary", "receipt", "Snap a receipt", "Adds everything you bought"),
+    photo("shelf", "", "shelf", "Photo of a shelf", "A whole cupboard, fridge or freezer"),
     photo("item", "", "camera", "Take a photo", "Of one thing, or a few"),
     h("button", { class: "btn", onclick: () => go("typeIt") }, h("span", { class: "ic" }, icon("keyboard")), h("span", {}, "Type it", h("small", {}, '"2 cans of beans"'))),
     h("button", { class: "btn", onclick: () => go("typeIt", { say: true }) }, h("span", { class: "ic" }, icon("mic")), h("span", {}, "Say it", h("small", {}, "Talk, and it writes it down"))),
@@ -245,17 +246,39 @@ function busy() {
   return h("div", { class: "busy" }, h("div", { class: "spinner" }), view.text || "One moment…");
 }
 
-async function readPhoto(file, mode) {
-  go("busy", { text: mode === "receipt" ? "Reading the receipt…" : "Looking at the photo…" });
-  try {
-    const image = await shrink(file);
-    const r = await api("POST", "read", { image, mode });
-    if (!r.items.length) throw new Error(mode === "receipt" ? "CookBook didn't find any food on that receipt." : "CookBook didn't see any food in that photo.");
-    go("review", { items: r.items });
-  } catch (e) {
-    go("add");
-    toast(e.message);
+/** A file picker for photos. Shelf photos allow picking several at once. */
+function photoInput(mode, existing) {
+  return h("input", {
+    type: "file", accept: "image/*", class: "sr", multiple: mode === "shelf",
+    onchange: (e) => e.target.files.length && readPhotos([...e.target.files], mode, existing || []),
+  });
+}
+
+/** Read one or more photos in turn, then show everything on one review screen. */
+async function readPhotos(files, mode, existing) {
+  const found = [...existing];
+  let failed = 0;
+  let lastError = "";
+  for (let n = 0; n < files.length; n++) {
+    const what = mode === "receipt" ? "Reading the receipt" : mode === "shelf" ? "Looking at the shelf" : "Looking at the photo";
+    go("busy", { text: files.length > 1 ? `${what}… (photo ${n + 1} of ${files.length})` : `${what}…` });
+    try {
+      const r = await api("POST", "read", { image: await shrink(files[n], mode === "item" ? 1600 : 2000), mode });
+      found.push(...r.items);
+      if (!r.items.length) failed++;
+    } catch (e) {
+      failed++;
+      lastError = e.message;
+    }
   }
+  if (found.length === existing.length) {
+    if (existing.length) go("review", { items: found, mode });
+    else go("add");
+    toast(lastError || (mode === "receipt" ? "CookBook didn't find any food on that receipt." : "CookBook didn't see any food in that photo."));
+    return;
+  }
+  go("review", { items: found, mode });
+  if (failed) toast(`CookBook couldn't read ${failed === 1 ? "one photo" : `${failed} photos`}. Try ${failed === 1 ? "it" : "them"} again with more light.`);
 }
 
 async function readText(text) {
@@ -271,8 +294,8 @@ async function readText(text) {
   }
 }
 
-/** Make a photo small enough to send quickly: longest side 1600px, JPEG. */
-async function shrink(file) {
+/** Make a photo small enough to send quickly: longest side maxSide px, JPEG. */
+async function shrink(file, maxSide) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((ok, fail) => {
@@ -281,7 +304,7 @@ async function shrink(file) {
       im.onerror = () => fail(new Error("CookBook couldn't open that photo."));
       im.src = url;
     });
-    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement("canvas");
     c.width = Math.round(img.naturalWidth * scale);
     c.height = Math.round(img.naturalHeight * scale);
@@ -305,9 +328,14 @@ function review() {
           h("b", {}, it.count),
           h("button", { "aria-label": "One more", onclick: () => { it.count += 1; render(); } }, "+"))
       : h("button", { class: "small-btn", onclick: () => { it.kind = "count"; it.count = Math.max(1, it.count || 1); render(); } }, "Count them");
+    const howFull = it.location === "leftovers" || it.kind === "count" ? null :
+      h("div", { class: "amt amt3", role: "group", "aria-label": `How much ${it.name}` }, LEVELS.slice(0, 3).map(([lv, label]) => h("button", {
+        "data-level": lv, "aria-pressed": (it.level || "full") === lv ? "true" : "false", onclick: () => { it.level = lv; render(); },
+      }, label)));
     return h("div", { class: "review card" },
       h("div", { class: "r1" }, name, h("button", { class: "x", "aria-label": `Remove ${it.name || "this"}`, onclick: () => { items.splice(idx, 1); view.focus = false; render(); } }, "✕")),
-      h("div", { class: "r2" }, where, amount));
+      h("div", { class: "r2" }, where, amount),
+      howFull);
   });
   const save = async () => {
     const ready = items.filter((i) => i.name.trim());
@@ -329,7 +357,8 @@ function review() {
     back("add", "Cancel"),
     heading("Check these", "Fix any names, and tap ✕ on anything that's wrong."),
     rows,
-    h("button", { class: "btn center", onclick: () => { items.push({ name: "", location: "pantry", kind: "level", count: 1 }); view.focus = true; render(); } }, "+ Add another"),
+    view.mode === "shelf" ? h("label", { class: "btn center" }, icon("camera", 22), "Add another shelf photo", photoInput("shelf", items)) : null,
+    h("button", { class: "btn center", onclick: () => { items.push({ name: "", location: "pantry", kind: "level", count: 1 }); view.focus = true; render(); } }, "+ Type one in"),
     h("button", { class: "btn primary center", onclick: save, disabled: n === 0 }, n === 1 ? "Add it" : `Add these ${n}`),
   ];
 }
