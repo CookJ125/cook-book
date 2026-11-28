@@ -1,7 +1,7 @@
 // HTTP entry point: checks the household key, then routes /api/* requests.
 // Everything else is the app's static files (public/), served by Cloudflare.
 import { Ai } from "./ai";
-import { checkIdeas, parseItemsText } from "./logic";
+import { checkIdeas, kitchenList, parseItemsText } from "./logic";
 import { capReached, capsFrom, recordSpend, type Usage } from "./spend";
 import { BadInput, findHousehold, Store } from "./store";
 
@@ -76,6 +76,7 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
 
     if (resource === "read" && m === "POST") return await read(await body(), env, deps, store);
     if (resource === "ideas" && m === "POST") return await ideas(env, deps, store);
+    if (resource === "ask" && m === "POST") return await ask(await body(), env, deps, store);
   } catch (e) {
     if (e instanceof BadInput) return json({ error: e.message }, 400);
     console.error(e);
@@ -156,6 +157,28 @@ async function ideas(env: Env, deps: Deps, store: Store): Promise<Response> {
   } catch (e) {
     console.error(e);
     return json({ error: "CookBook couldn't come up with ideas right now. Try again in a minute." }, 502);
+  }
+}
+
+/** "Do I have any eggs?" Answered only from her list; the items it's about come back so she can check. */
+async function ask(b: Record<string, unknown>, env: Env, deps: Deps, store: Store): Promise<Response> {
+  const question = typeof b.question === "string" ? b.question.trim().slice(0, 300) : "";
+  if (!question) throw new BadInput("question is required");
+  const { items } = await store.state();
+  if (items.length === 0) return json({ answer: "Your kitchen list is empty, so I can't tell yet. Add some things first.", items: [] });
+
+  const ai = await aiOrNull(env, deps, store);
+  if (ai === null) return json({ error: "Asking isn't turned on yet. Use the search box on the Kitchen screen." }, 503);
+  if (!(ai instanceof Ai)) return json({ error: cappedMessage(ai, "Asking is") }, 503);
+  try {
+    const res = await ai.ask(kitchenList(items), question);
+    await record(env, res.usage);
+    if (!res.ok) return json({ error: "CookBook couldn't answer that. Try asking another way." }, 502);
+    const named = new Set(res.data.matches.map((n) => n.toLowerCase()));
+    return json({ answer: res.data.answer, items: items.filter((i) => named.has(i.name.toLowerCase())) });
+  } catch (e) {
+    console.error(e);
+    return json({ error: "CookBook couldn't answer right now. Try again in a minute." }, 502);
   }
 }
 
