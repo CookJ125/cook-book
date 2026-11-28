@@ -1,17 +1,21 @@
 // Safety caps on AI spending, across every household. Costs are estimates from
 // the token counts the API reports; the prepaid Anthropic balance is the hard stop.
 
-// Claude Opus 5.5 list prices: $4 per million input tokens, $20 per million output.
-const MICRO_USD_PER_INPUT = 4;
-const MICRO_USD_PER_OUTPUT = 20;
+// List prices in micro-dollars per token ($ per million tokens). Anything else is priced as Opus.
+const PRICES: Record<string, { input: number; output: number }> = {
+  "claude-opus-5-5": { input: 4, output: 20 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+};
 
 export interface Usage {
   input: number;
   output: number;
+  model?: string;
 }
 
 export function costMicroUsd(u: Usage): number {
-  return u.input * MICRO_USD_PER_INPUT + u.output * MICRO_USD_PER_OUTPUT;
+  const p = PRICES[u.model ?? ""] ?? PRICES["claude-opus-5-5"];
+  return Math.ceil(u.input * p.input + u.output * p.output);
 }
 
 export interface Caps {

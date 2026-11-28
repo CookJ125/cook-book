@@ -6,6 +6,8 @@ import { z } from "zod";
 import type { Usage } from "./spend";
 
 const MODEL = "claude-opus-5-5";
+// Answering "do I have…?" from her own list is easy and frequent, so it uses the small, cheap model.
+const ASK_MODEL = "claude-haiku-5-5";
 
 const ItemsOut = z.object({
   items: z.array(
@@ -27,6 +29,12 @@ const IdeasOut = z.object({
   missingOne: z.array(z.object({ dish: z.string(), uses: z.array(z.string()), missing: z.string() })),
 });
 export type IdeasOut = z.infer<typeof IdeasOut>;
+
+const AskOut = z.object({
+  answer: z.string().describe("What to say back, in one or two short spoken sentences"),
+  matches: z.array(z.string()).describe("Exact names from the kitchen list that the answer is about"),
+});
+export type AskOut = z.infer<typeof AskOut>;
 
 const ITEM_RULES = `Rules for each item:
 - name: the plain name a home cook would use. Expand store abbreviations ("GV WHL MLK GAL" -> "Whole milk"). No brands unless the brand is the product's usual name. No sizes or prices.
@@ -52,9 +60,10 @@ export class Ai {
     content: Anthropic.MessageParam["content"],
     effort: "low" | "medium",
     maxTokens: number,
+    model = MODEL,
   ): Promise<AiResult<T>> {
     const res = await this.client.messages.parse({
-      model: MODEL,
+      model,
       max_tokens: maxTokens,
       system,
       messages: [{ role: "user", content }],
@@ -63,6 +72,7 @@ export class Ai {
     const usage = {
       input: res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0),
       output: res.usage.output_tokens,
+      model,
     };
     if (res.stop_reason === "refusal") return { ok: false, reason: "refused", usage };
     if (!res.parsed_output) return { ok: false, reason: "unreadable", usage };
@@ -119,6 +129,30 @@ Suggest KINDS of dishes, by name only, like "Chicken stir-fry", "Tacos", "Breakf
       [{ type: "text", text: `In the house:\n${list(have)}\n\nAlways-have items (in stock):\n${list(staples)}` }],
       "low",
       4000,
+    );
+  }
+
+  /** "Do I have any eggs?", answered only from her kitchen list. */
+  ask(kitchen: string, question: string): Promise<AiResult<AskOut>> {
+    return this.run(
+      AskOut,
+      `You answer questions about what is in one family's kitchen, using only the kitchen list you are given. The person asking is not comfortable with technology. Their question may be typed or spoken, so expect typos and dictation mistakes.
+
+Rules:
+- Use only the kitchen list. Never guess about food that is not on it.
+- Match loosely: singular and plural, brand names, other words for the same food ("franks" = hot dogs), and obvious dictation slips ("pepper only" = pepperoni).
+- A general word covers every specific item: "cheese" includes "Shredded cheddar" and "String cheese". Mention each one.
+- Counted items show a number: say the number, with a natural word like cans or packs when it's obvious ("3 cans of black beans"). When she asks how many of a general thing, also give the total. Other items show how full they are: Full, Half, or Low. An item marked Gone has run out, so she does NOT have it.
+- Say where each thing is: pantry, fridge, freezer, or leftovers.
+- Before you say she has none, say the question's words out loud in your head: a dictation slip can look nothing like the food it sounds like ("cream a wheat" = Cream of Wheat). If it sounds like something on the list, answer about that.
+- If nothing matches, say plainly that she doesn't have any. If something close but different is on the list, mention it ("No brown rice, but you have white rice in the pantry").
+- If the question isn't about her kitchen, say you can only answer about what's in her kitchen.
+- Answer in one or two short, friendly sentences, as a person would say it out loud. No lists, no markdown.
+- matches: the exact names from the list that your answer is about, including Gone ones you mention.`,
+      [{ type: "text", text: `Kitchen list (name | where | amount):\n${kitchen || "(empty)"}\n\n<question>${question}</question>` }],
+      "low",
+      1000,
+      ASK_MODEL,
     );
   }
 }
