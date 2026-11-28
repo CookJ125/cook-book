@@ -4,6 +4,7 @@ import { Ai } from "./ai";
 import { checkIdeas, kitchenList, parseItemsText } from "./logic";
 import { capReached, capsFrom, recordSpend, type Usage } from "./spend";
 import { BadInput, findHousehold, Store } from "./store";
+import { testPhotos } from "./testphotos";
 
 export interface Env {
   DB: D1Database;
@@ -72,6 +73,11 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
         if (action === "unbought" && m === "POST") return (await store.unbought(id, (await body()).before), json({ ok: true }));
         if (action === "restore" && m === "POST") return (await store.restore("tobuy", id), json({ ok: true }));
       }
+    }
+
+    if (resource === "testphotos") {
+      const res = await testPhotos(req, env.DB, household, idPart);
+      if (res) return res;
     }
 
     if (resource === "read" && m === "POST") return await read(await body(), env, deps, store);

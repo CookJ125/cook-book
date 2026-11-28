@@ -2,3 +2,7 @@ node_modules/
 .wrangler/
 .dev.vars
 *.log
+
+# model comparison
+eval/results/
+eval/fixtures/photos/mom/

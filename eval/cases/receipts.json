@@ -1,0 +1,154 @@
+{
+  "_about": "Receipt cases. 'lines' is what the generator prints; 'expect' is the answer key. match: the item counts as found if the model's name contains every word of any listed phrase (case-insensitive). count: a number or [min,max]. location: the right place, or a list of acceptable places.",
+  "cases": [
+    {
+      "id": "receipt-clean",
+      "file": "test/fixtures/receipt.jpg",
+      "note": "The app's existing sample: clean, flat, 10 lines",
+      "expect": [
+        { "label": "Whole milk", "match": ["milk"], "location": "fridge" },
+        { "label": "Eggs", "match": ["egg"], "location": "fridge" },
+        { "label": "Chicken thighs", "match": ["chicken"], "location": ["fridge", "freezer"] },
+        { "label": "Tomato soup x2", "match": ["tomato soup", "soup"], "location": "pantry", "count": 2 },
+        { "label": "Rice", "match": ["rice"], "location": "pantry" },
+        { "label": "Frozen peas", "match": ["peas"], "location": "freezer" },
+        { "label": "Shredded cheddar", "match": ["cheddar", "cheese"], "location": "fridge" },
+        { "label": "Flour tortillas", "match": ["tortilla"], "location": ["pantry", "fridge"] }
+      ],
+      "exclude": ["paper towel"]
+    },
+    {
+      "id": "receipt-valuemart",
+      "store": ["VALUE MART #0417", "1200 W MAIN ST", "(555) 201-3344"],
+      "date": "11/22/26 05:41 PM",
+      "style": { "tilt": -4, "shadow": 0.35, "blur": 0.8, "crumple": 0.4, "bg": "wood" },
+      "lines": [
+        ["GV 2% MLK GAL", "3.12"], ["GV LG WHT EGG 18", "4.28"], ["BANANAS", "1.34"], ["  2.31 lb @ 0.58 /lb", ""],
+        ["GV PNUT BTR CRMY", "2.64"], ["BUSH BLK BEANS", "0.98"], ["BUSH BLK BEANS", "0.98"], ["BUSH BLK BEANS", "0.98"],
+        ["DAWN ULTRA ORIG", "3.97"], ["GV SPGTI 16OZ", "1.12"], ["PREGO TRAD SCE", "2.48"], ["GRND BF 80/20", "6.87"],
+        ["  1.42 lb @ 4.84 /lb", ""], ["YLW ONION 3LB", "2.97"], ["GV FRZ BROCC FLRT", "1.64"], ["CHEERIOS 18OZ", "4.98"],
+        ["TP MEGA 12RL", "11.97"], ["GV SHRD MOZZ 8Z", "2.24"], ["HNZ KETCHUP 32Z", "3.74"], ["GV WHT BREAD", "1.42"]
+      ],
+      "footer": [["SUBTOTAL", "65.62"], ["TAX 1  7.000 %", "1.67"], ["TOTAL", "67.29"], ["DEBIT TEND", "67.29"], ["CHANGE DUE", "0.00"], ["# ITEMS SOLD 19", ""]],
+      "expect": [
+        { "label": "2% milk", "match": ["milk"], "location": "fridge" },
+        { "label": "Eggs", "match": ["egg"], "location": "fridge" },
+        { "label": "Bananas", "match": ["banana"], "location": ["pantry", "fridge"] },
+        { "label": "Peanut butter", "match": ["peanut butter"], "location": "pantry" },
+        { "label": "Black beans x3", "match": ["black bean", "beans"], "location": "pantry", "count": 3 },
+        { "label": "Spaghetti", "match": ["spaghetti", "pasta"], "location": "pantry" },
+        { "label": "Pasta sauce", "match": ["sauce"], "location": "pantry" },
+        { "label": "Ground beef", "match": ["beef"], "location": ["fridge", "freezer"] },
+        { "label": "Yellow onions", "match": ["onion"], "location": ["pantry", "fridge"] },
+        { "label": "Frozen broccoli", "match": ["broccoli"], "location": "freezer" },
+        { "label": "Cheerios", "match": ["cheerios", "cereal"], "location": "pantry" },
+        { "label": "Shredded mozzarella", "match": ["mozzarella", "cheese"], "location": "fridge" },
+        { "label": "Ketchup", "match": ["ketchup"], "location": ["pantry", "fridge"] },
+        { "label": "White bread", "match": ["bread"], "location": "pantry" }
+      ],
+      "exclude": ["dish soap", "dawn", "toilet paper"]
+    },
+    {
+      "id": "receipt-freshway",
+      "store": ["FRESHWAY MARKET", "Store 88  Lane Rd", "Thank you for shopping!"],
+      "date": "11/25/2026 9:12a",
+      "style": { "tilt": 3, "shadow": 0.55, "blur": 1.2, "crumple": 0.7, "bg": "counter", "fade": 0.25 },
+      "lines": [
+        ["SIMPLE TRTH ALMND MLK", "3.29"], ["  FRESH CARD SAVINGS", "-0.50"], ["PVT SEL SHRP CHDR BLK", "3.99"],
+        ["CHOBANI GRK YGRT VAN", "1.25"], ["CHOBANI GRK YGRT VAN", "1.25"], ["CHOBANI GRK YGRT VAN", "1.25"], ["CHOBANI GRK YGRT VAN", "1.25"],
+        ["  4 @ 1.25", ""], ["BNLS SKNLS CHKN BRST", "9.41"], ["HASS AVOCADO", "2.00"], ["  2 @ 1.00", ""],
+        ["ROMA TOMATOES", "1.73"], ["CILANTRO BUNCH", "0.79"], ["MSN TORT CHIPS", "3.49"], ["PACE CHNKY SALSA MED", "3.19"],
+        ["OLD EL PASO TACO SSNG", "1.09"], ["GLAD KITCH BAGS 13G", "8.99"], ["BTTRBL TRKY GRND", "5.49"],
+        ["DIGIORNO PEPP PIZZA", "6.99"], ["  BONUS BUY SAVE", "-1.00"], ["BRYRS VAN BEAN ICE CRM", "4.99"]
+      ],
+      "footer": [["BALANCE DUE", "59.75"], ["  TOTAL SAVINGS", "1.50"], ["VISA", "59.75"]],
+      "expect": [
+        { "label": "Almond milk", "match": ["almond milk"], "location": "fridge" },
+        { "label": "Sharp cheddar", "match": ["cheddar", "cheese"], "location": "fridge" },
+        { "label": "Greek yogurt x4", "match": ["yogurt"], "location": "fridge", "count": 4 },
+        { "label": "Chicken breasts", "match": ["chicken"], "location": ["fridge", "freezer"] },
+        { "label": "Avocados x2", "match": ["avocado"], "location": ["pantry", "fridge"], "count": 2 },
+        { "label": "Roma tomatoes", "match": ["tomato"], "location": ["pantry", "fridge"] },
+        { "label": "Cilantro", "match": ["cilantro"], "location": "fridge" },
+        { "label": "Tortilla chips", "match": ["chip"], "location": "pantry" },
+        { "label": "Salsa", "match": ["salsa"], "location": ["pantry", "fridge"] },
+        { "label": "Taco seasoning", "match": ["taco seasoning", "seasoning"], "location": "pantry" },
+        { "label": "Ground turkey", "match": ["turkey"], "location": ["fridge", "freezer"] },
+        { "label": "Frozen pizza", "match": ["pizza"], "location": "freezer" },
+        { "label": "Vanilla ice cream", "match": ["ice cream"], "location": "freezer" }
+      ],
+      "exclude": ["bags", "trash", "glad"]
+    },
+    {
+      "id": "receipt-bulkclub",
+      "store": ["BULK CLUB WHOLESALE", "WHSE #1129", "MEMBER 1118 2203 4471"],
+      "date": "11/27/26 14:03",
+      "style": { "tilt": -7, "shadow": 0.25, "blur": 0.6, "crumple": 0.5, "bg": "dark" },
+      "lines": [
+        ["E  512443 KS ORG EGGS 24CT", "7.99"], ["E  1170 KS 1% MILK 2PK", "5.49"], ["E  97441 KS ORG CHKN BRTH 6PK", "11.99"],
+        ["E  1088 KS FRZN BLUEBERRY 4LB", "12.49"], ["E  223310 BLUE DIAMND ALMNDS 3LB", "13.99"],
+        ["E  5521 KS TP 30RL", "23.99"], ["E  1006611 KS ROTIS CHICKEN", "4.99"], ["E  801 BANANAS 3LB", "1.49"],
+        ["E  341 TILLAMOOK MED CHDR 2.5LB", "10.99"], ["E  72190 KS COFFEE HOUSE BLEND 2.5LB", "17.99"],
+        ["E  6620 BARILLA PENNE 8PK", "11.49"], ["   / 6620 INSTANT SAVINGS", "3.00-"]
+      ],
+      "footer": [["SUBTOTAL", "119.89"], ["TAX", "1.98"], ["**** TOTAL", "121.87"], ["TOTAL NUMBER OF ITEMS SOLD = 11", ""]],
+      "expect": [
+        { "label": "Eggs", "match": ["egg"], "location": "fridge" },
+        { "label": "1% milk (2 jugs)", "match": ["milk"], "location": "fridge", "count": [1, 2] },
+        { "label": "Chicken broth (6 cartons)", "match": ["broth"], "location": "pantry", "count": [1, 6] },
+        { "label": "Frozen blueberries", "match": ["blueberr"], "location": "freezer" },
+        { "label": "Almonds", "match": ["almond"], "location": "pantry" },
+        { "label": "Rotisserie chicken", "match": ["rotisserie", "chicken"], "location": ["fridge", "leftovers"] },
+        { "label": "Bananas", "match": ["banana"], "location": ["pantry", "fridge"] },
+        { "label": "Cheddar", "match": ["cheddar", "cheese"], "location": "fridge" },
+        { "label": "Coffee", "match": ["coffee"], "location": "pantry" },
+        { "label": "Penne (8 boxes)", "match": ["penne", "pasta"], "location": "pantry", "count": [1, 8] }
+      ],
+      "exclude": ["toilet paper", "savings"]
+    },
+    {
+      "id": "receipt-faded-long",
+      "store": ["HOMETOWN FOODS", "Est. 1952", "Open 7am-10pm daily"],
+      "date": "11/18/26 6:27 PM",
+      "style": { "tilt": 1.5, "shadow": 0.45, "blur": 1.5, "crumple": 0.9, "bg": "counter", "fade": 0.55 },
+      "lines": [
+        ["HF WHOLE MILK HG", "2.19"], ["LAND O LKS BTR QTRS", "4.79"], ["HF LG EGGS DZ", "2.49"], ["KRFT AMER SLC 16", "3.99"],
+        ["OSCAR MYR BOLOGNA", "3.29"], ["HF BREAD WHT 20OZ", "1.89"], ["IDAHO RUSSET 5LB", "3.49"], ["CARROTS 2LB BAG", "1.69"],
+        ["CELERY HEARTS", "2.29"], ["GALA APPLES 3LB", "4.49"], ["HF CHKN NOODLE SOUP", "0.99"], ["HF CHKN NOODLE SOUP", "0.99"],
+        ["HF CREAM MUSHRM SOUP", "0.89"], ["STARKIST CHNK LT TUNA", "1.19"], ["STARKIST CHNK LT TUNA", "1.19"], ["STARKIST CHNK LT TUNA", "1.19"],
+        ["HF ELBOW MAC 2LB", "2.29"], ["QKR OLD FASH OATS 42Z", "4.99"], ["DOMINO SUGAR 4LB", "3.79"], ["GM AP FLOUR 5LB", "3.29"],
+        ["HF VEG OIL 48OZ", "4.19"], ["HELLMNS MAYO 30Z", "5.49"], ["FRENCHS MUSTARD", "1.99"], ["HF FRZ CORN 12OZ", "1.09"],
+        ["HF FRZ CORN 12OZ", "1.09"], ["STOUFFERS LASAGNA", "9.99"], ["PORK CHOP BNLS", "7.62"], ["MAXWELL HSE ORIG", "6.99"],
+        ["SCOTT PPR TWL 6RL", "7.99"], ["HF PLASTIC WRAP", "2.49"]
+      ],
+      "footer": [["SUBTOTAL", "114.85"], ["TAX", "1.42"], ["TOTAL", "116.27"], ["CASH", "120.00"], ["CHANGE", "3.73"]],
+      "expect": [
+        { "label": "Whole milk", "match": ["milk"], "location": "fridge" },
+        { "label": "Butter", "match": ["butter"], "location": "fridge" },
+        { "label": "Eggs", "match": ["egg"], "location": "fridge" },
+        { "label": "American cheese slices", "match": ["american", "cheese"], "location": "fridge" },
+        { "label": "Bologna", "match": ["bologna"], "location": "fridge" },
+        { "label": "White bread", "match": ["bread"], "location": "pantry" },
+        { "label": "Russet potatoes", "match": ["potato"], "location": "pantry" },
+        { "label": "Carrots", "match": ["carrot"], "location": "fridge" },
+        { "label": "Celery", "match": ["celery"], "location": "fridge" },
+        { "label": "Gala apples", "match": ["apple"], "location": ["fridge", "pantry"] },
+        { "label": "Chicken noodle soup x2", "match": ["chicken noodle", "noodle soup"], "location": "pantry", "count": 2 },
+        { "label": "Cream of mushroom soup", "match": ["mushroom"], "location": "pantry" },
+        { "label": "Tuna x3", "match": ["tuna"], "location": "pantry", "count": 3 },
+        { "label": "Elbow macaroni", "match": ["macaroni", "elbow"], "location": "pantry" },
+        { "label": "Oats", "match": ["oat"], "location": "pantry" },
+        { "label": "Sugar", "match": ["sugar"], "location": "pantry" },
+        { "label": "Flour", "match": ["flour"], "location": "pantry" },
+        { "label": "Vegetable oil", "match": ["oil"], "location": "pantry" },
+        { "label": "Mayonnaise", "match": ["mayo"], "location": ["fridge", "pantry"] },
+        { "label": "Mustard", "match": ["mustard"], "location": ["fridge", "pantry"] },
+        { "label": "Frozen corn x2", "match": ["corn"], "location": "freezer", "count": 2 },
+        { "label": "Frozen lasagna", "match": ["lasagna"], "location": "freezer" },
+        { "label": "Pork chops", "match": ["pork"], "location": ["fridge", "freezer"] },
+        { "label": "Coffee", "match": ["coffee"], "location": "pantry" }
+      ],
+      "exclude": ["paper towel", "plastic wrap"]
+    }
+  ]
+}

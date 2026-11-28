@@ -4,6 +4,7 @@
 // List prices in micro-dollars per token ($ per million tokens). Anything else is priced as Opus.
 const PRICES: Record<string, { input: number; output: number }> = {
   "claude-opus-5-5": { input: 4, output: 20 },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5 },
 };
 

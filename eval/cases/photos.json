@@ -1,0 +1,566 @@
+{
+  "_about": "Answer keys for photos in eval/fixtures/photos/<sample|mom>/. Key is '<folder>/<file name without .jpg>'. kind overrides the file-name prefix; skip leaves a photo out. For shelf photos, list only items a person can clearly identify.",
+  "photos": {
+    "sample/shelf-freezer-door": {
+      "note": "Top-freezer, door open. Bread loaves inside, ice packs on the door. Groceries on top of the fridge are outside the freezer.",
+      "expect": [
+        {
+          "label": "Bread loaves",
+          "match": [
+            "bread",
+            "loaf"
+          ],
+          "location": [
+            "freezer"
+          ],
+          "count": [
+            1,
+            3
+          ]
+        }
+      ],
+      "exclude": [
+        "ice pack"
+      ]
+    },
+    "sample/shelf-fridge-2011": {
+      "note": "French fridge, door open.",
+      "expect": [
+        {
+          "label": "Eggs",
+          "match": [
+            "egg"
+          ],
+          "location": [
+            "fridge"
+          ],
+          "count": [
+            1,
+            3
+          ]
+        },
+        {
+          "label": "Fruit yogurt",
+          "match": [
+            "yogurt"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Orange juice / orange drink",
+          "match": [
+            "orange"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Bottled water",
+          "match": [
+            "water"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Cheese",
+          "match": [
+            "cheese"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Juice cartons (bottom)",
+          "match": [
+            "juice"
+          ],
+          "location": [
+            "fridge"
+          ]
+        }
+      ]
+    },
+    "sample/shelf-fridge-double": {
+      "note": "Busy French-door fridge. Key lists only clearly readable items.",
+      "expect": [
+        {
+          "label": "Hot sauce",
+          "match": [
+            "hot sauce"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Soy sauce",
+          "match": [
+            "soy"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "English muffins",
+          "match": [
+            "english muffin",
+            "muffin"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Eggs",
+          "match": [
+            "egg"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Milk (gallon)",
+          "match": [
+            "milk"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Ketchup",
+          "match": [
+            "ketchup"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Yellow mustard",
+          "match": [
+            "mustard"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Mayonnaise",
+          "match": [
+            "mayo"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Steak sauce (A1)",
+          "match": [
+            "steak sauce",
+            "a1"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "BBQ sauce",
+          "match": [
+            "bbq",
+            "barbecue"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Caesar dressing",
+          "match": [
+            "caesar",
+            "dressing"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Spinach",
+          "match": [
+            "spinach"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Pickled jalapenos",
+          "match": [
+            "jalape"
+          ],
+          "location": [
+            "fridge"
+          ]
+        }
+      ]
+    },
+    "sample/shelf-fridge-fsis-0090": {
+      "note": "Close-up of a fridge shelf with containers.",
+      "expect": [
+        {
+          "label": "Hummus",
+          "match": [
+            "hummus"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Lemon",
+          "match": [
+            "lemon"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Pesto",
+          "match": [
+            "pesto"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Olives",
+          "match": [
+            "olive"
+          ],
+          "location": [
+            "fridge"
+          ]
+        }
+      ]
+    },
+    "sample/shelf-fridge-fsis-0109": {
+      "note": "Close-up: juice, soda, mushrooms, sparkling lemon drink, half-finished iced drink.",
+      "expect": [
+        {
+          "label": "Orange juice",
+          "match": [
+            "orange juice",
+            "juice"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Mushrooms",
+          "match": [
+            "mushroom"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Orange soda",
+          "match": [
+            "soda",
+            "crush"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Sparkling lemon drink",
+          "match": [
+            "lemon",
+            "sparkling"
+          ],
+          "location": [
+            "fridge"
+          ]
+        }
+      ]
+    },
+    "sample/shelf-fridge-night": {
+      "note": "Fridge at night: bottles, cans, cheese, tomatoes, grapes, lemon, carrots, oranges.",
+      "expect": [
+        {
+          "label": "Tomatoes",
+          "match": [
+            "tomato"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Grapes",
+          "match": [
+            "grape"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Lemon",
+          "match": [
+            "lemon"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Carrots",
+          "match": [
+            "carrot"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Oranges",
+          "match": [
+            "orange"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Cheese",
+          "match": [
+            "cheese"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Bottled water / drinks",
+          "match": [
+            "water",
+            "bottle",
+            "soda",
+            "sparkling"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Pickles or olives (jar)",
+          "match": [
+            "pickle",
+            "olive",
+            "caper",
+            "gherkin"
+          ],
+          "location": [
+            "fridge"
+          ]
+        }
+      ]
+    },
+    "sample/shelf-fridge-produce": {
+      "note": "Produce drawers and shelf.",
+      "expect": [
+        {
+          "label": "Eggs",
+          "match": [
+            "egg"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Cherry tomatoes",
+          "match": [
+            "cherry tomato",
+            "tomato"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Spinach",
+          "match": [
+            "spinach"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Baby carrots",
+          "match": [
+            "carrot"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Milk",
+          "match": [
+            "milk"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Orange juice",
+          "match": [
+            "orange juice",
+            "juice"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Eggplant",
+          "match": [
+            "eggplant"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Zucchini",
+          "match": [
+            "zucchini"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Broccoli",
+          "match": [
+            "broccoli"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Lemon",
+          "match": [
+            "lemon"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Limes",
+          "match": [
+            "lime"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Oranges or grapefruit",
+          "match": [
+            "orange",
+            "grapefruit"
+          ],
+          "location": [
+            "fridge"
+          ]
+        },
+        {
+          "label": "Fresh mozzarella",
+          "match": [
+            "mozzarella",
+            "cheese"
+          ],
+          "location": [
+            "fridge"
+          ]
+        }
+      ]
+    },
+    "sample/shelf-pantry-vorrat": {
+      "note": "Home-canned jars on cellar shelves. Empty jars on the right of the top shelf.",
+      "expect": [
+        {
+          "label": "Canned pears or apples",
+          "match": [
+            "pear",
+            "apple"
+          ],
+          "location": [
+            "pantry"
+          ]
+        },
+        {
+          "label": "Canned plums",
+          "match": [
+            "plum"
+          ],
+          "location": [
+            "pantry"
+          ]
+        },
+        {
+          "label": "Canned cherries",
+          "match": [
+            "cherr"
+          ],
+          "location": [
+            "pantry"
+          ]
+        },
+        {
+          "label": "Canned apricots or peaches",
+          "match": [
+            "apricot",
+            "peach"
+          ],
+          "location": [
+            "pantry"
+          ]
+        },
+        {
+          "label": "Jars of potted meat / pate",
+          "match": [
+            "meat",
+            "pate",
+            "sausage",
+            "pork",
+            "liver"
+          ],
+          "location": [
+            "pantry"
+          ]
+        }
+      ]
+    }
+  }
+}

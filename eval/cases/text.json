@@ -1,0 +1,84 @@
+{
+  "_about": "Typed or dictated text (iPhone dictation does the speech-to-text; these include its usual mistakes). Same answer-key format as receipts.json.",
+  "cases": [
+    { "id": "text-simple", "text": "two cans of black beans, a gallon of milk and leftover chili",
+      "expect": [
+        { "label": "Black beans x2", "match": ["black bean"], "location": "pantry", "count": 2 },
+        { "label": "Milk", "match": ["milk"], "location": "fridge" },
+        { "label": "Leftover chili", "match": ["chili"], "location": "leftovers" } ] },
+    { "id": "text-dictation-homophones", "text": "to cans of tomato sauce for boxes of spaghetti and a dozen eggs",
+      "expect": [
+        { "label": "Tomato sauce x2", "match": ["tomato sauce"], "location": "pantry", "count": 2 },
+        { "label": "Spaghetti x4", "match": ["spaghetti", "pasta"], "location": "pantry", "count": 4 },
+        { "label": "Eggs", "match": ["egg"], "location": "fridge", "count": [1, 12] } ] },
+    { "id": "text-run-on", "text": "I got butter sour cream shredded cheese a bag of frozen peas and some chicken breasts",
+      "expect": [
+        { "label": "Butter", "match": ["butter"], "location": "fridge" },
+        { "label": "Sour cream", "match": ["sour cream"], "location": "fridge" },
+        { "label": "Shredded cheese", "match": ["cheese"], "location": "fridge" },
+        { "label": "Frozen peas", "match": ["peas"], "location": "freezer" },
+        { "label": "Chicken breasts", "match": ["chicken"], "location": ["fridge", "freezer"] } ] },
+    { "id": "text-freezer-said", "text": "put three bags of frozen mixed vegetables and a pound of ground beef in the freezer",
+      "expect": [
+        { "label": "Mixed vegetables x3", "match": ["vegetable", "veggie"], "location": "freezer", "count": 3 },
+        { "label": "Ground beef", "match": ["beef"], "location": "freezer" } ] },
+    { "id": "text-leftovers", "text": "leftover pot roast and the rest of the mashed potatoes from Sunday",
+      "expect": [
+        { "label": "Leftover pot roast", "match": ["roast"], "location": "leftovers" },
+        { "label": "Leftover mashed potatoes", "match": ["mashed"], "location": "leftovers" } ] },
+    { "id": "text-dictation-garbled", "text": "Hey Mayo ketchup in mustard. Also a loaf of bred.",
+      "expect": [
+        { "label": "Mayonnaise", "match": ["mayo"], "location": ["fridge", "pantry"] },
+        { "label": "Ketchup", "match": ["ketchup"], "location": ["fridge", "pantry"] },
+        { "label": "Mustard", "match": ["mustard"], "location": ["fridge", "pantry"] },
+        { "label": "Bread", "match": ["bread"], "location": "pantry" } ] },
+    { "id": "text-numbers-words", "text": "6 yogurts, half a dozen bananas, 2 lb of carrots, one bag of rice",
+      "expect": [
+        { "label": "Yogurt x6", "match": ["yogurt"], "location": "fridge", "count": 6 },
+        { "label": "Bananas", "match": ["banana"], "location": ["pantry", "fridge"], "count": [1, 6] },
+        { "label": "Carrots", "match": ["carrot"], "location": "fridge" },
+        { "label": "Rice", "match": ["rice"], "location": "pantry" } ] },
+    { "id": "text-nonfood", "text": "paper towels, dish soap, coffee and a box of cereal",
+      "expect": [
+        { "label": "Coffee", "match": ["coffee"], "location": "pantry" },
+        { "label": "Cereal", "match": ["cereal"], "location": "pantry" } ] },
+    { "id": "text-brands", "text": "Cheerios, Jif, a jar of Ragu and a Stouffer's lasagna",
+      "expect": [
+        { "label": "Cheerios", "match": ["cheerios", "cereal"], "location": "pantry" },
+        { "label": "Peanut butter", "match": ["peanut butter", "jif"], "location": "pantry" },
+        { "label": "Pasta sauce", "match": ["sauce", "ragu"], "location": "pantry" },
+        { "label": "Frozen lasagna", "match": ["lasagna"], "location": "freezer" } ] },
+    { "id": "text-casual", "text": "we're out of nothing really but I bought more olive oil, a couple onions and garlic",
+      "expect": [
+        { "label": "Olive oil", "match": ["olive oil", "oil"], "location": "pantry" },
+        { "label": "Onions", "match": ["onion"], "location": ["pantry", "fridge"], "count": [1, 2] },
+        { "label": "Garlic", "match": ["garlic"], "location": ["pantry", "fridge"] } ] },
+    { "id": "text-duplicates", "text": "milk, eggs, milk, another can of corn, can of corn",
+      "expect": [
+        { "label": "Milk", "match": ["milk"], "location": "fridge", "count": [1, 2] },
+        { "label": "Eggs", "match": ["egg"], "location": "fridge" },
+        { "label": "Corn x2", "match": ["corn"], "location": "pantry", "count": 2 } ] },
+    { "id": "text-one-word", "text": "Tortillas",
+      "expect": [ { "label": "Tortillas", "match": ["tortilla"], "location": ["pantry", "fridge"] } ] },
+    { "id": "text-long-list", "text": "apples oranges grapes strawberries lettuce tomatoes cucumbers bell peppers celery and a watermelon",
+      "expect": [
+        { "label": "Apples", "match": ["apple"], "location": ["fridge", "pantry"] },
+        { "label": "Oranges", "match": ["orange"], "location": ["fridge", "pantry"] },
+        { "label": "Grapes", "match": ["grape"], "location": "fridge" },
+        { "label": "Strawberries", "match": ["strawberr"], "location": "fridge" },
+        { "label": "Lettuce", "match": ["lettuce"], "location": "fridge" },
+        { "label": "Tomatoes", "match": ["tomato"], "location": ["pantry", "fridge"] },
+        { "label": "Cucumbers", "match": ["cucumber"], "location": "fridge" },
+        { "label": "Bell peppers", "match": ["pepper"], "location": "fridge" },
+        { "label": "Celery", "match": ["celery"], "location": "fridge" },
+        { "label": "Watermelon", "match": ["watermelon"], "location": ["pantry", "fridge"] } ] },
+    { "id": "text-ice-cream", "text": "two pints of ice cream and frozen waffles",
+      "expect": [
+        { "label": "Ice cream x2", "match": ["ice cream"], "location": "freezer", "count": 2 },
+        { "label": "Frozen waffles", "match": ["waffle"], "location": "freezer" } ] },
+    { "id": "text-soup-cans", "text": "four cans of chicken noodle soup and two cans of cream of mushroom",
+      "expect": [
+        { "label": "Chicken noodle soup x4", "match": ["chicken noodle"], "location": "pantry", "count": 4 },
+        { "label": "Cream of mushroom x2", "match": ["mushroom"], "location": "pantry", "count": 2 } ] }
+  ]
+}
