@@ -1,0 +1,4 @@
+{
+  "_about": "Answer keys for photos in eval/fixtures/photos/<sample|mom>/. Key is '<folder>/<file name without .jpg>'. kind overrides the file-name prefix; skip leaves a photo out. For shelf photos, list only items a person can clearly identify.",
+  "photos": {}
+}

@@ -1,0 +1,17 @@
+{
+  "_about": "Kitchen states for 'What can I make?'. Scored by rules (uses copied from her lists, counts in range, the missing thing really missing) and by a judge model that checks each dish can really be made.",
+  "cases": [
+    { "id": "ideas-well-stocked",
+      "have": ["Chicken thighs", "Ground beef", "Eggs", "Whole milk", "Butter", "Shredded cheddar", "Flour tortillas", "Rice", "Spaghetti", "Pasta sauce", "Black beans", "Onions", "Garlic", "Bell peppers", "Frozen broccoli", "Frozen peas", "Potatoes", "Bread", "Bacon", "Salsa", "Soy sauce"],
+      "staples": ["Flour", "Sugar", "Olive oil", "Chicken broth"] },
+    { "id": "ideas-sparse",
+      "have": ["Eggs", "Bread", "Butter", "Canned tuna", "Mayonnaise", "Elbow macaroni", "American cheese slices", "Frozen corn"],
+      "staples": ["Flour", "Sugar"] },
+    { "id": "ideas-no-protein",
+      "have": ["Rice", "Spaghetti", "Canned tomatoes", "Onions", "Carrots", "Celery", "Potatoes", "Frozen spinach", "Parmesan", "Lemons"],
+      "staples": ["Olive oil", "Garlic", "Chicken broth"] },
+    { "id": "ideas-breakfast-heavy",
+      "have": ["Eggs", "Bacon", "Pancake mix", "Maple syrup", "Bananas", "Oats", "Milk", "Yogurt", "Frozen blueberries", "Sausage links", "Hash browns", "Shredded cheddar", "Bread"],
+      "staples": ["Butter", "Sugar", "Cinnamon"] }
+  ]
+}

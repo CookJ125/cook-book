@@ -9,7 +9,8 @@
     "db:migrate:local": "wrangler d1 migrations apply cookbook --local",
     "db:migrate": "wrangler d1 migrations apply cookbook --remote",
     "deploy": "wrangler deploy",
-    "household": "node scripts/new-household.mjs"
+    "household": "node scripts/new-household.mjs",
+    "eval:models": "vitest run --config eval/vitest.config.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
