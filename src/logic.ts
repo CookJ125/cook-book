@@ -121,3 +121,13 @@ export function checkIdeas(
   }
   return { ready: okReady, missingOne: okMissing };
 }
+
+/** The kitchen as plain lines ("name | where | amount") for the AI to answer questions from. */
+export function kitchenList(items: { name: string; location: Location; kind: Kind; level: Level; count: number }[]): string {
+  const amount = (i: (typeof items)[number]) => {
+    if (i.location === "leftovers") return "-";
+    if (i.kind === "count") return i.count > 0 ? String(i.count) : "Gone";
+    return i.level[0].toUpperCase() + i.level.slice(1);
+  };
+  return items.map((i) => `${i.name} | ${i.location} | ${amount(i)}`).join("\n");
+}

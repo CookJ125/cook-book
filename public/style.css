@@ -173,6 +173,7 @@ textarea.field { min-height: 8rem; resize: vertical; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
 .error { background: var(--primary-soft); color: var(--primary-deep); border-radius: var(--radius-small); padding: 12px 14px; margin: 12px 0; font-weight: 700; }
+.answer { padding: 16px; margin: 16px 0 8px; font-size: 1.25rem; line-height: 1.4; }
 
 /* Bottom tab bar */
 #tabs {

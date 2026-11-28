@@ -1,5 +1,5 @@
 // CookBook: the whole app in one file. No build step.
-// Tabs: Kitchen (the list), Add, Ideas, To buy. Other screens: type, review, item, staples, busy.
+// Tabs: Kitchen (the list), Add, Ideas, To buy. Other screens: ask, type, review, item, staples, busy.
 "use strict";
 
 // ---------- setup ----------
@@ -118,10 +118,10 @@ const wordmark = () => h("span", { class: "wordmark" }, h("span", { class: "cook
 // ---------- screens ----------
 
 const TABS = [["kitchen", "Kitchen"], ["add", "Add"], ["ideas", "Ideas"], ["tobuy", "To buy"]];
-const TAB_OF = { kitchen: "kitchen", item: "kitchen", add: "add", typeIt: "add", review: "add", ideas: "ideas", tobuy: "tobuy", staples: "tobuy" };
+const TAB_OF = { kitchen: "kitchen", ask: "kitchen", item: "kitchen", add: "add", typeIt: "add", review: "add", ideas: "ideas", tobuy: "tobuy", staples: "tobuy" };
 
 function render() {
-  const screens = { kitchen, add, typeIt, review, item, tobuy, staples, ideas, busy };
+  const screens = { kitchen, ask, add, typeIt, review, item, tobuy, staples, ideas, busy };
   const app = document.getElementById("app");
   app.replaceChildren(...[(screens[view.name] || kitchen)()].flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
   renderTabs();
@@ -156,6 +156,8 @@ function kitchen() {
   const setSize = (i) => { textSize = SIZES[i]; safeSet(SIZE_STORE, String(textSize)); applySize(); render(); };
   return [
     heading("Kitchen", n === 1 ? "1 thing at home" : `${n} things at home`),
+    q || n === 0 ? null : h("button", { class: "btn", onclick: () => go("ask") },
+      h("span", { class: "ic" }, icon("mic")), h("span", {}, "Ask", h("small", {}, '"Do I have any eggs?"'))),
     h("label", { class: "search" }, icon("search", 20), input),
     q ? null : h("div", { class: "textsz card" }, "Text size", h("span", {},
       h("button", { "aria-label": "Smaller text", disabled: idx === 0, style: "font-size:.9rem", onclick: () => setSize(idx - 1) }, "A"),
@@ -211,6 +213,38 @@ function removeItem(i, verb = "Deleted") {
   go("kitchen");
   act(() => api("DELETE", `items/${i.id}`));
   toast(`${verb}: ${i.name}`, () => api("POST", `items/${i.id}/restore`));
+}
+
+// ----- ask -----
+
+function ask() {
+  const box = h("input", { class: "field", type: "text", enterkeyhint: "send", placeholder: "Do I have any eggs?", "aria-label": "Your question", value: view.question || "" });
+  const send = () => { const q = box.value.trim(); if (q) askIt(q); };
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+  if (!view.result && !view.loading) setTimeout(() => box.focus(), 50);
+  const r = view.result;
+  // Show the live items, so she can change an amount right here.
+  const found = r ? r.items.map((x) => state.items.find((i) => i.id === x.id)).filter(Boolean) : [];
+  return [
+    back("kitchen"),
+    heading("Ask", "Type, or tap the 🎤 microphone on the keyboard and talk."),
+    box,
+    h("button", { class: "btn primary center", style: "margin-top:12px", disabled: view.loading, onclick: send }, "Ask"),
+    view.loading ? h("div", { class: "busy" }, h("div", { class: "spinner" }), "Looking…") : null,
+    view.error ? h("div", { class: "error" }, view.error) : null,
+    r ? [h("div", { class: "card answer" }, r.answer), found.map(itemCard)] : null,
+  ];
+}
+
+async function askIt(question) {
+  view = { name: "ask", question, loading: true };
+  render();
+  try {
+    const r = await api("POST", "ask", { question });
+    if (view.name === "ask") { view = { name: "ask", question, result: r }; render(); }
+  } catch (e) {
+    if (view.name === "ask") { view = { name: "ask", question, error: e.message }; render(); }
+  }
 }
 
 // ----- add -----

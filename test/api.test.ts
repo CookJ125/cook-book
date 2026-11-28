@@ -244,3 +244,38 @@ describe("meal ideas", () => {
     expect(ai.calls).toEqual([]);
   });
 });
+
+describe("asking what's in the kitchen", () => {
+  it("answers from her list and returns the items it's about", async () => {
+    await api.post("/api/items", { items: [{ name: "Large eggs", level: "half" }, { name: "Black beans", kind: "count", count: 3 }] });
+    ai.answer = { ok: true, data: { answer: "Yes, you have eggs in the fridge, about half left.", matches: ["Large eggs", "Duck eggs"] } };
+    const r = await api.post("/api/ask", { question: "  do I have any eggs " });
+    expect(r.status).toBe(200);
+    expect(ai.lastAsk).toEqual({ kitchen: "Black beans | pantry | 3\nLarge eggs | fridge | Half", question: "do I have any eggs" });
+    expect(r.body.answer).toBe("Yes, you have eggs in the fridge, about half left.");
+    expect(r.body.items.map((i: any) => i.name)).toEqual(["Large eggs"]); // names not on her list are dropped
+  });
+  it("needs a question", async () => {
+    expect((await api.post("/api/ask", { question: "  " })).status).toBe(400);
+    expect(ai.calls).toEqual([]);
+  });
+  it("doesn't call the AI for an empty kitchen", async () => {
+    const r = (await api.post("/api/ask", { question: "any milk?" })).body;
+    expect(r.answer).toMatch(/list is empty/);
+    expect(ai.calls).toEqual([]);
+  });
+  it("prices Haiku calls at Haiku rates", async () => {
+    await api.post("/api/items", { items: [{ name: "Milk" }] });
+    ai.answer = { ok: true, data: { answer: "Yes.", matches: [] }, usage: { input: 10_000, output: 100, model: "claude-haiku-5-5" } };
+    await api.post("/api/ask", { question: "milk?" });
+    expect((await env.DB.prepare("SELECT micro_usd FROM ai_spend").first<any>()).micro_usd).toBe(1050);
+  });
+  it("uses James's message when the AI is capped", async () => {
+    env.AI_DAILY_CAP = "0";
+    await api.post("/api/items", { items: [{ name: "Milk" }] });
+    const r = await api.post("/api/ask", { question: "milk?" });
+    expect(r.status).toBe(503);
+    expect(r.body.error).toMatch(/^Why you usin' all my AI\? Asking is done for today/);
+    delete env.AI_DAILY_CAP;
+  });
+});

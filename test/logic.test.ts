@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkIdeas, guessLocation, needsRestock, parseItemsText, sameFood } from "../src/logic";
+import { checkIdeas, guessLocation, needsRestock, parseItemsText, sameFood, kitchenList } from "../src/logic";
 
 describe("guessLocation", () => {
   it.each([
@@ -70,5 +70,22 @@ describe("checkIdeas", () => {
   it("drops a missingOne dish whose 'missing' item is actually in the house", () => {
     const r = checkIdeas(have, [], [{ dish: "Fried rice", uses: ["Rice"], missing: "Broccoli" }]);
     expect(r.missingOne).toEqual([]);
+  });
+});
+
+describe("kitchenList", () => {
+  it("writes one line per item with where it is and how much", () => {
+    const base = { id: 1, updated_at: "" };
+    expect(
+      kitchenList([
+        { ...base, name: "Whole milk", location: "fridge", kind: "level", level: "low", count: 1 },
+        { ...base, name: "Black beans", location: "pantry", kind: "count", level: "full", count: 3 },
+        { ...base, name: "Orange juice", location: "fridge", kind: "level", level: "gone", count: 1 },
+        { ...base, name: "Tuna", location: "pantry", kind: "count", level: "full", count: 0 },
+        { ...base, name: "Chili", location: "leftovers", kind: "level", level: "full", count: 1 },
+      ]),
+    ).toBe(
+      ["Whole milk | fridge | Low", "Black beans | pantry | 3", "Orange juice | fridge | Gone", "Tuna | pantry | Gone", "Chili | leftovers | -"].join("\n"),
+    );
   });
 });
