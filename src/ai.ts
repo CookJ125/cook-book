@@ -1,0 +1,106 @@
+// The three things Claude does for Cookbook: read a photo, read typed or spoken
+// text, and suggest kinds of dishes. Each returns plain data; nothing here writes.
+import Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { z } from "zod";
+
+const MODEL = "claude-opus-5-5";
+
+const ItemsOut = z.object({
+  items: z.array(
+    z.object({
+      name: z.string().describe("Plain everyday name, e.g. 'Whole milk', 'Black beans'"),
+      location: z.enum(["pantry", "fridge", "freezer", "leftovers"]),
+      kind: z.enum(["level", "count"]),
+      count: z.number().int().describe("How many, for kind 'count'. 1 for kind 'level'."),
+    }),
+  ),
+});
+export type ItemsOut = z.infer<typeof ItemsOut>;
+
+const IdeasOut = z.object({
+  ready: z.array(z.object({ dish: z.string(), uses: z.array(z.string()) })),
+  missingOne: z.array(z.object({ dish: z.string(), uses: z.array(z.string()), missing: z.string() })),
+});
+export type IdeasOut = z.infer<typeof IdeasOut>;
+
+const ITEM_RULES = `Rules for each item:
+- name: the plain name a home cook would use. Expand store abbreviations ("GV WHL MLK GAL" -> "Whole milk"). No brands unless the brand is the product's usual name. No sizes or prices.
+- location: where it is usually kept at home: pantry, fridge, freezer, or leftovers (only for cooked food saved from a meal).
+- kind: "count" when there are several separate units worth counting (3 cans of soup, 2 boxes of pasta). Otherwise "level" (a jug of milk, a bag of rice, a carton of eggs).
+- count: the number of units for "count"; 1 for "level".
+- Merge duplicate lines into one item with the right count.
+- Leave out anything that isn't food or drink (bags, tax, coupons, paper towels, soap), and totals or store info.`;
+
+export type AiResult<T> = { ok: true; data: T } | { ok: false; reason: "refused" | "unreadable" };
+
+export class Ai {
+  constructor(private client: Anthropic) {}
+
+  static fromKey(apiKey: string) {
+    return new Ai(new Anthropic({ apiKey, maxRetries: 1, timeout: 60_000 }));
+  }
+
+  private async run<T>(
+    schema: z.ZodType<T>,
+    system: string,
+    content: Anthropic.MessageParam["content"],
+    effort: "low" | "medium",
+  ): Promise<AiResult<T>> {
+    const res = await this.client.messages.parse({
+      model: MODEL,
+      max_tokens: 8000,
+      system,
+      messages: [{ role: "user", content }],
+      output_config: { effort, format: zodOutputFormat(schema) },
+    });
+    if (res.stop_reason === "refusal") return { ok: false, reason: "refused" };
+    if (!res.parsed_output) return { ok: false, reason: "unreadable" };
+    return { ok: true, data: res.parsed_output };
+  }
+
+  /** A photo of a receipt, or of one or more items. */
+  readPhoto(jpegBase64: string, mode: "receipt" | "item"): Promise<AiResult<ItemsOut>> {
+    const ask =
+      mode === "receipt"
+        ? "This is a grocery receipt. List the food and drink items bought."
+        : "This is a photo of food at home. List each food or drink item you can see, with how many if there are several of the same thing.";
+    return this.run(
+      ItemsOut,
+      `You help a family keep track of the food in their house.\n\n${ITEM_RULES}\nIf the photo shows no food, return an empty list.`,
+      [
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: jpegBase64 } },
+        { type: "text", text: ask },
+      ],
+      mode === "receipt" ? "medium" : "low",
+    );
+  }
+
+  /** Something typed or spoken, e.g. "two cans of black beans and a gallon of milk". */
+  readText(text: string): Promise<AiResult<ItemsOut>> {
+    return this.run(
+      ItemsOut,
+      `You help a family keep track of the food in their house. The person typed or said what they want to add. Split it into items.\n\n${ITEM_RULES}\nIf they say it's a leftover ("leftover chili"), use location leftovers.`,
+      [{ type: "text", text: `<said>${text}</said>` }],
+      "low",
+    );
+  }
+
+  /** Kinds of dishes, never recipes. */
+  ideas(have: string[], staples: string[]): Promise<AiResult<IdeasOut>> {
+    const list = (xs: string[]) => (xs.length ? xs.map((x) => `- ${x}`).join("\n") : "(none)");
+    return this.run(
+      IdeasOut,
+      `You help a home cook who plans her own meals decide what she could make tonight without going to the store.
+
+Suggest KINDS of dishes, by name only, like "Chicken stir-fry", "Tacos", "Breakfast for dinner", "Pasta with red sauce". Never write recipes, steps, or amounts.
+
+- ready: 6 to 10 dishes she has every core ingredient for. "uses" lists the key ingredients, each copied exactly from her lists below.
+- missingOne: up to 5 dishes she could make if she had one more thing. "uses" lists what she has (copied exactly), "missing" names the one thing she lacks.
+- Assume she always has salt, pepper, water and cooking oil. Everything else must come from her lists.
+- Prefer everyday family dishes. Vary them: not five kinds of sandwich.`,
+      [{ type: "text", text: `In the house:\n${list(have)}\n\nAlways-have items (in stock):\n${list(staples)}` }],
+      "low",
+    );
+  }
+}

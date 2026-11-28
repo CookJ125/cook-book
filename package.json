@@ -1,0 +1,24 @@
+{
+  "name": "cook-book",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "vitest run",
+    "check": "tsc -p . && vitest run",
+    "db:migrate:local": "wrangler d1 migrations apply cookbook --local",
+    "db:migrate": "wrangler d1 migrations apply cookbook --remote",
+    "deploy": "wrangler deploy",
+    "household": "node scripts/new-household.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261128.1",
+    "typescript": "^7.0.2",
+    "vitest": "4.1.12",
+    "wrangler": "^4.169.0"
+  }
+}
