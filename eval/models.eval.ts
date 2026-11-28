@@ -21,6 +21,15 @@ const PARALLEL = Number(process.env.PARALLEL ?? "4");
 const ONLY = process.env.ONLY?.split(","); // e.g. ONLY=receipt,text
 const JUDGE = "claude-opus-5-5";
 const HERE = "eval";
+// Hard spending stop in US$, counting every call including the judge. No new calls start once it's reached.
+const BUDGET = Number(process.env.BUDGET ?? "8");
+let spent = 0;
+const charge = (model: string, input: number, output: number) => {
+  const [pin, pout] = PRICE[model] ?? [0, 0];
+  const cost = (input * pin + output * pout) / 1e6;
+  spent += cost;
+  return cost;
+};
 
 type Feature = "receipt" | "item" | "shelf" | "text" | "ideas";
 interface Case {
@@ -125,6 +134,7 @@ async function judgeIdeas(out: IdeasOut, have: string[], staples: string[]) {
       content: `A home cook has only these foods, plus salt, pepper, water and cooking oil:\n${list}\n\nAn app suggested these dishes. For each one, answer ok=true only if:\n- READY: a typical home cook could make a recognizable version of this dish with ONLY the foods above (every core ingredient present).\n- MISSING ONE: the single "missing" item really is not in the list, and adding just that one item would let her make it.\nBe strict about core ingredients (tacos need tortillas or shells; a sandwich needs bread). Keep "why" to a few words.\n\n${dishes}`,
     }],
   });
+  charge(JUDGE, res.usage.input_tokens, res.usage.output_tokens);
   return res.parsed_output?.dishes ?? [];
 }
 
@@ -144,8 +154,13 @@ test("compare models", async () => {
   console.log(`${cases.length} cases x ${MODELS.length} models x ${REPEATS} = ${jobs.length} calls`);
   const rows: Row[] = [];
   let done = 0;
+  let skipped = 0;
 
   await pool(jobs, PARALLEL, async ({ c, model, repeat }) => {
+    if (spent >= BUDGET) {
+      skipped++;
+      return;
+    }
     const log: { ms: number; input: number; output: number }[] = [];
     const row: Row = { feature: c.feature, source: c.source, caseId: c.id, model, repeat, ok: false, ms: 0, inputTokens: 0, outputTokens: 0, cost: 0 };
     try {
@@ -161,14 +176,13 @@ test("compare models", async () => {
       row.inputTokens += l.input;
       row.outputTokens += l.output;
     }
-    const [pin, pout] = PRICE[model] ?? [0, 0];
-    row.cost = (row.inputTokens * pin + row.outputTokens * pout) / 1e6;
+    row.cost = charge(model, row.inputTokens, row.outputTokens);
 
     if (row.ok && c.expect) {
       const items = (row.output as { items: Got[] }).items;
       row.score = scoreItems(c.expect, items, c.exclude);
     }
-    if (row.ok && c.ideas) {
+    if (row.ok && c.ideas && spent < BUDGET) {
       const out = row.output as IdeasOut;
       const rules = scoreIdeasRules(out, c.ideas.have, c.ideas.staples);
       let verdicts: { dish: string; ok: boolean; why: string }[] = [];
@@ -186,7 +200,7 @@ test("compare models", async () => {
 
   rows.sort((a, b) => a.feature.localeCompare(b.feature) || a.caseId.localeCompare(b.caseId) || MODELS.indexOf(a.model) - MODELS.indexOf(b.model) || a.repeat - b.repeat);
   writeFileSync(`${outDir}/results.json`, JSON.stringify({ models: MODELS, repeats: REPEATS, rows }, null, 2));
-  const summary = summarize(rows);
+  const summary = `${summarize(rows)}\n\nTotal spent, including the judge: $${spent.toFixed(2)} (limit $${BUDGET}).${skipped ? ` Stopped at the limit: ${skipped} calls skipped.` : ""}`;
   writeFileSync(`${outDir}/summary.md`, summary);
   console.log(`\n${summary}\nSaved to ${outDir}`);
 });

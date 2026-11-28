@@ -20,6 +20,7 @@ Options (environment variables):
 - `ONLY=receipt,text` limits to some features (`receipt`, `shelf`, `item`, `text`, `ideas`) or sources (`sample`, `mom`)
 - `MODELS=claude-opus-5-5,claude-haiku-5-5` picks models
 - `PARALLEL=4` calls at once
+- `BUDGET=8` hard stop in US$, counting the judge too; no new calls start once it's reached
 
 Results go to `eval/results/<time>/`: `summary.md` (the tables) and `results.json` (every call's output and score).
 
