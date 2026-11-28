@@ -157,6 +157,40 @@ describe("reading photos and text", () => {
   });
 });
 
+describe("spending caps", () => {
+  // 100k input tokens at $4/M = $0.40 per call.
+  const pricey = { ok: true as const, data: { items: [{ name: "Milk", location: "fridge" as const, kind: "level" as const, level: "full" as const, count: 1 }] }, usage: { input: 100_000, output: 0 } };
+  it("records what each AI call costs", async () => {
+    ai.photo = pricey;
+    await api.post("/api/read", { image: "aGVsbG8=" });
+    const row = await env.DB.prepare("SELECT calls, micro_usd FROM ai_spend").first<any>();
+    expect(row).toEqual({ calls: 1, micro_usd: 400_000 });
+  });
+  it("stops photo reading for the day at the daily dollar cap, with James's message", async () => {
+    env.AI_DAILY_DOLLARS = "1";
+    ai.photo = pricey;
+    for (let i = 0; i < 3; i++) expect((await api.post("/api/read", { image: "aGVsbG8=" })).status).toBe(200); // $1.20 spent
+    const r = await api.post("/api/read", { image: "aGVsbG8=" });
+    expect(r.status).toBe(503);
+    expect(r.body.error).toMatch(/^Why you usin' all my AI\? Photo reading is done for today/);
+    expect(ai.calls).toHaveLength(3);
+    // typed lists still work without AI
+    expect((await api.post("/api/read", { text: "milk" })).body.items[0].name).toBe("Milk");
+    delete env.AI_DAILY_DOLLARS;
+  });
+  it("counts the whole month for the monthly cap", async () => {
+    env.AI_MONTHLY_DOLLARS = "5";
+    const day = new Date().toISOString().slice(0, 10);
+    const earlier = `${day.slice(0, 7)}-00`; // sorts as this month, never today
+    await env.DB.prepare("INSERT INTO ai_spend (day,calls,micro_usd) VALUES (?,10,5000000)").bind(earlier).run();
+    await api.post("/api/items", { items: [{ name: "Chicken" }] });
+    const r = await api.post("/api/ideas");
+    expect(r.body.error).toMatch(/^Why you usin' all my AI\? Meal ideas are paused until next month/);
+    expect(ai.calls).toEqual([]);
+    delete env.AI_MONTHLY_DOLLARS;
+  });
+});
+
 describe("meal ideas", () => {
   it("sends what's in the house, minus Gone, leftovers and staples marked out", async () => {
     await api.post("/api/items", {
