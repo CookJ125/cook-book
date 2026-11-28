@@ -106,11 +106,23 @@ describe("to-buy list", () => {
 
 describe("reading photos and text", () => {
   it("returns what the AI read without saving it", async () => {
-    ai.photo = { ok: true, data: { items: [{ name: "Whole milk", location: "fridge", kind: "level", level: "full", count: 1 }] } };
+    ai.photo = { ok: true, data: { items: [{ name: "Whole milk", location: "fridge", kind: "level", level: "full", count: 1 }], skipped: [], printedCount: null } };
     const r = await api.post("/api/read", { image: "aGVsbG8=", mode: "receipt" });
     expect(r.body.items).toHaveLength(1);
     expect(ai.calls).toEqual(["photo:receipt"]);
     expect((await api.get("/api/state")).body.items).toEqual([]);
+  });
+  it("passes through what a receipt left out and the item count printed on it", async () => {
+    ai.photo = {
+      ok: true,
+      data: {
+        items: [{ name: "Whole milk", location: "fridge", kind: "level", level: "full", count: 1 }],
+        skipped: ["Paper towels"],
+        printedCount: 2,
+      },
+    };
+    const r = await api.post("/api/read", { image: "aGVsbG8=", mode: "receipt" });
+    expect(r.body).toMatchObject({ skipped: ["Paper towels"], printedCount: 2 });
   });
   it("reads a shelf photo and keeps the guessed amounts when adding", async () => {
     ai.photo = {
@@ -120,6 +132,8 @@ describe("reading photos and text", () => {
           { name: "Peanut butter", location: "pantry", kind: "level", level: "half", count: 1 },
           { name: "Black beans", location: "pantry", kind: "count", level: "full", count: 3 },
         ],
+        skipped: [],
+        printedCount: null,
       },
     };
     const r = await api.post("/api/read", { image: "aGVsbG8=", mode: "shelf" });
@@ -159,7 +173,7 @@ describe("reading photos and text", () => {
 
 describe("spending caps", () => {
   // 100k input tokens at $4/M = $0.40 per call.
-  const pricey = { ok: true as const, data: { items: [{ name: "Milk", location: "fridge" as const, kind: "level" as const, level: "full" as const, count: 1 }] }, usage: { input: 100_000, output: 0 } };
+  const pricey = { ok: true as const, data: { items: [{ name: "Milk", location: "fridge" as const, kind: "level" as const, level: "full" as const, count: 1 }], skipped: [], printedCount: null }, usage: { input: 100_000, output: 0 } };
   it("records what each AI call costs", async () => {
     ai.photo = pricey;
     await api.post("/api/read", { image: "aGVsbG8=" });

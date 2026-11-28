@@ -17,6 +17,8 @@ const ItemsOut = z.object({
       count: z.number().int().describe("How many, for kind 'count'. 1 for kind 'level'."),
     }),
   ),
+  skipped: z.array(z.string()).describe("Receipts only: purchased lines left out because they aren't food or drink. Empty otherwise."),
+  printedCount: z.number().int().nullable().describe("Receipts only: the item count printed on the receipt, or null."),
 });
 export type ItemsOut = z.infer<typeof ItemsOut>;
 
@@ -70,14 +72,17 @@ export class Ai {
   /** A photo of a receipt, of one or a few items, or of a whole shelf, fridge or freezer. */
   readPhoto(jpegBase64: string, mode: "receipt" | "item" | "shelf"): Promise<AiResult<ItemsOut>> {
     const ask = {
-      receipt: "This is a grocery receipt. List the food and drink items bought.",
+      receipt: `This is a grocery receipt. List the food and drink items bought.
+- Keep the receipt's order, top to bottom, so the family can check the list against the receipt line by line. A product bought on several lines is listed once, where it first appears, as kind "count" with the total.
+- skipped: every purchased line you left out because it isn't food or drink (plain names like "Paper towels"), in receipt order. Not tax, totals, coupons, discounts or store info.
+- printedCount: the number of items the receipt prints, like "ITEMS SOLD 12" or "# ITEMS 12". null if it prints none.`,
       item: "This is a photo of food at home. List each food or drink item you can see, with how many if there are several of the same thing.",
       shelf:
         "This is a photo of a whole pantry shelf, cupboard, fridge or freezer, taken to stock up a kitchen list. List every food and drink item you can identify, one entry per product, counting identical units (4 cans of the same soup = one entry, count 4). Estimate how full opened containers are. Set location from what the photo shows (a fridge photo is fridge). Leave out anything you can't identify; don't guess at hidden or blurry items.",
     }[mode];
     return this.run(
       ItemsOut,
-      `You help a family keep track of the food in their house.\n\n${ITEM_RULES}\nIf the photo shows no food, return an empty list.`,
+      `You help a family keep track of the food in their house.\n\n${ITEM_RULES}\nIf the photo shows no food, return an empty list.${mode === "receipt" ? "" : "\nskipped is always empty and printedCount is always null for this photo."}`,
       [
         { type: "image", source: { type: "base64", media_type: "image/jpeg", data: jpegBase64 } },
         { type: "text", text: ask },
