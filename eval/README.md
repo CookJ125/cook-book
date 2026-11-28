@@ -32,8 +32,8 @@ Results go to `eval/results/<time>/`: `summary.md` (the tables) and `results.jso
 - `cases/ideas.json`: kitchen contents for meal ideas. Scored by rules, plus Opus as a judge of whether each
   dish can really be made (the judge doesn't know which model wrote the ideas).
 - `fixtures/photos/sample/`: public fridge and pantry photos (`node eval/tools/fetch-sample-photos.mjs`).
-- `fixtures/photos/mom/`: photos from the app's Test photos screen (`node eval/tools/pull-mom-photos.mjs "<household link>"`).
-  Kept out of git. Answer keys for photos live in `cases/photos.json`.
+- `fixtures/photos/mom/`: mom's real photos from the 2026-11 test (the Test photos screen has since been removed).
+  Kept out of git; they live only on Howard. Answer keys for photos live in `cases/photos.json`.
 
 ## Scoring
 
