@@ -1,5 +1,5 @@
 // Runs the real worker code against a local, in-memory copy of the database.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { getPlatformProxy } from "wrangler";
 import type Anthropic from "@anthropic-ai/sdk";
 import { Ai } from "../src/ai";
@@ -14,10 +14,12 @@ let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>> | undefined;
 export async function setup(): Promise<Env> {
   proxy ??= await getPlatformProxy<Env>({ configPath: "wrangler.jsonc", persist: false });
   const db = proxy.env.DB;
-  const tables = ["ai_usage", "tobuy", "staples", "items", "households", "d1_migrations"];
+  const tables = ["test_photos", "ai_usage", "tobuy", "staples", "items", "households", "d1_migrations"];
   for (const t of tables) await db.prepare(`DROP TABLE IF EXISTS ${t}`).run();
-  const sql = readFileSync("migrations/0001_init.sql", "utf8").replace(/--.*$/gm, "");
-  for (const stmt of sql.split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
+  for (const file of readdirSync("migrations").filter((f) => f.endsWith(".sql")).sort()) {
+    const sql = readFileSync(`migrations/${file}`, "utf8").replace(/--.*$/gm, "");
+    for (const stmt of sql.split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
+  }
   await db.prepare("INSERT INTO households (name,key_hash) VALUES ('Cook',?),('Other',?)").bind(await hashKey(KEY), await hashKey(OTHER_KEY)).run();
   return proxy.env;
 }

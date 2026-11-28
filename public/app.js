@@ -59,6 +59,7 @@ const ICONS = {
   keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   bowl: '<path d="M4 12h16a8 8 0 0 1-16 0z"/><path d="M7 9h10"/>',
+  testing: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/><path d="M7.5 15h9"/>',
   shelf: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18"/><path d="M7 12V8h3v4M14 12V7h3v5M6 21v-5h4v5M14 21v-6h3v6"/>',
 };
 function icon(name, size = 26) {
@@ -118,10 +119,10 @@ const wordmark = () => h("span", { class: "wordmark" }, h("span", { class: "cook
 // ---------- screens ----------
 
 const TABS = [["kitchen", "Kitchen"], ["add", "Add"], ["ideas", "Ideas"], ["tobuy", "To buy"]];
-const TAB_OF = { kitchen: "kitchen", item: "kitchen", add: "add", typeIt: "add", review: "add", ideas: "ideas", tobuy: "tobuy", staples: "tobuy" };
+const TAB_OF = { kitchen: "kitchen", item: "kitchen", add: "add", typeIt: "add", review: "add", ideas: "ideas", tobuy: "tobuy", staples: "tobuy", testing: "add" };
 
 function render() {
-  const screens = { kitchen, add, typeIt, review, item, tobuy, staples, ideas, busy };
+  const screens = { kitchen, add, typeIt, review, item, tobuy, staples, ideas, busy, testing };
   const app = document.getElementById("app");
   app.replaceChildren(...[(screens[view.name] || kitchen)()].flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
   renderTabs();
@@ -220,6 +221,8 @@ function add() {
     h("span", { class: "ic" }, icon(ic)), h("span", {}, title, h("small", {}, sub)), photoInput(mode));
   return [
     heading("Add food", "Pick the easiest way"),
+    // Temporary: photos for James's AI accuracy test.
+    h("button", { class: "btn", style: "border-style:dashed", onclick: () => go("testing") }, h("span", { class: "ic" }, icon("testing")), h("span", {}, "Test photos for James", h("small", {}, "Not added to your kitchen"))),
     photo("receipt", "primary", "receipt", "Snap a receipt", "Adds everything you bought"),
     photo("shelf", "", "shelf", "Photo of a shelf", "A whole cupboard, fridge or freezer"),
     photo("item", "", "camera", "Take a photo", "Of one thing, or a few"),
@@ -496,6 +499,58 @@ function toggleStaple(s, out) {
     view = { name: "ideas", result: keep };
   });
   if (!out) toast(`${s.name} added to To buy`);
+}
+
+// ----- test photos (temporary) -----
+// Photos for James's AI accuracy test. They are saved for the test only and never added to the kitchen.
+
+function testing() {
+  if (!view.counts && !view.loading) loadTestCounts();
+  const c = view.counts;
+  const note = h("textarea", { class: "field", rows: 2, style: "min-height:0;margin-bottom:12px", placeholder: "Note for James (optional)", "aria-label": "Note for James", oninput: (e) => { view.note = e.target.value; } }, view.note || "");
+  const pick = (kind, cls, ic, title, sub) => h("label", { class: `btn ${cls}` },
+    h("span", { class: "ic" }, icon(ic)), h("span", {}, title, h("small", {}, sub)),
+    h("input", { type: "file", accept: "image/*", class: "sr", multiple: true,
+      onchange: (e) => e.target.files.length && saveTestPhotos([...e.target.files], kind, note.value) }));
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  return [
+    back("add"),
+    heading("Test photos", "For James. These are not added to your kitchen."),
+    note,
+    pick("receipt", "primary", "receipt", "Receipts", "One receipt per photo"),
+    pick("shelf", "", "shelf", "Shelf, fridge or freezer", "A whole shelf or door"),
+    pick("item", "", "camera", "Single items", "One thing, or a few"),
+    h("p", { class: "hint" }, "You can pick several photos at once."),
+    c ? h("p", { class: "hint" }, `Saved so far: ${plural(c.receipt, "receipt", "receipts")}, ${plural(c.shelf, "shelf", "shelves")}, ${plural(c.item, "item", "items")}.`) : null,
+  ];
+}
+
+async function loadTestCounts() {
+  view.loading = true;
+  try {
+    const r = await api("GET", "testphotos");
+    const counts = { receipt: 0, shelf: 0, item: 0 };
+    for (const p of r.photos) counts[p.kind]++;
+    if (view.name === "testing") { view = { name: "testing", counts, note: view.note }; render(); }
+  } catch {
+    if (view.name === "testing") { view = { name: "testing", counts: null, loading: true }; }
+  }
+}
+
+async function saveTestPhotos(files, kind, note) {
+  let saved = 0;
+  for (let n = 0; n < files.length; n++) {
+    go("busy", { text: files.length > 1 ? `Saving photo ${n + 1} of ${files.length}…` : "Saving the photo…" });
+    try {
+      let image = await shrink(files[n], kind === "item" ? 1600 : 2000);
+      if (image.length > 2_400_000) image = await shrink(files[n], 1500); // keep under the database's size limit
+      await api("POST", "testphotos", { image, kind, note });
+      saved++;
+    } catch { /* counted below */ }
+  }
+  go("testing", { note: saved === files.length ? "" : note });
+  const failed = files.length - saved;
+  toast(failed ? `Saved ${saved}. ${failed === 1 ? "One photo" : `${failed} photos`} didn't save; try again.` : `Saved ${saved === 1 ? "the photo" : `${saved} photos`}. Thank you!`);
 }
 
 // ---------- start ----------
