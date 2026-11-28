@@ -1,14 +1,14 @@
 // CookBook: the whole app in one file. No build step.
-// Screens: home (the list), add, review, item, tobuy, ideas, settings.
+// Tabs: Kitchen (the list), Add, Ideas, To buy. Other screens: type, review, item, staples, busy.
 "use strict";
 
 // ---------- setup ----------
 
 const KEY_STORE = "cookbook.key";
-const SIZE_STORE = "cookbook.size";
-const LOC = { pantry: "Pantry", fridge: "Fridge", freezer: "Freezer", leftovers: "Leftovers" };
+const SIZE_STORE = "cookbook.textsize";
+const LOC = { fridge: "Fridge", pantry: "Pantry", freezer: "Freezer", leftovers: "Leftovers" };
 const LEVELS = [["full", "Full"], ["half", "Half"], ["low", "Low"], ["gone", "Gone"]];
-const SIZES = [[1, "A"], [1.15, "A+"], [1.3, "A++"], [1.5, "A+++"]];
+const SIZES = [17, 19, 22, 25, 28]; // px; 19 is the design's default
 
 function safeGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function safeSet(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } }
@@ -25,11 +25,12 @@ if (key) {
   }
 }
 
-function applySize(s) { document.documentElement.style.setProperty("--scale", String(s)); }
-applySize(Number(safeGet(SIZE_STORE)) || 1.15);
+let textSize = SIZES.includes(Number(safeGet(SIZE_STORE))) ? Number(safeGet(SIZE_STORE)) : 19;
+const applySize = () => document.documentElement.style.setProperty("--text-base", `${textSize}px`);
+applySize();
 
 let state = { items: [], staples: [], tobuy: [] };
-let view = { name: "home" };
+let view = { name: "kitchen" };
 let search = "";
 
 // ---------- tiny helpers ----------
@@ -42,8 +43,28 @@ function h(tag, attrs, ...kids) {
     else if (k === "class") el.className = v;
     else el.setAttribute(k, v === true ? "" : String(v));
   }
-  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
+  for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
   return el;
+}
+
+// Line icons from the design (24x24, stroke).
+const ICONS = {
+  kitchen: '<path d="M4 10l8-6 8 6v10H4z"/><path d="M10 20v-6h4v6"/>',
+  add: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  ideas: '<path d="M4 13h16a8 8 0 0 1-16 0z"/><path d="M9 4c-1 2 1 3 0 5M14 4c-1 2 1 3 0 5"/>',
+  tobuy: '<path d="M3 5h2l2 11h11l2-8H7"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  bowl: '<path d="M4 12h16a8 8 0 0 1-16 0z"/><path d="M7 9h10"/>',
+};
+function icon(name, size = 26) {
+  const wrap = document.createElement("span");
+  wrap.style.display = "contents";
+  wrap.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+  return wrap.firstChild;
 }
 
 async function api(method, path, body) {
@@ -89,59 +110,77 @@ function go(name, extra) {
   window.scrollTo(0, 0);
 }
 
-const back = (to = "home", label = "Back") => h("button", { class: "back", onclick: () => go(to) }, `‹ ${label}`);
+const back = (to, label = "Back") => h("button", { class: "back", onclick: () => go(to) }, `‹ ${label}`);
+const heading = (title, sub) => h("div", { class: "top" }, h("h1", {}, title), sub ? h("p", {}, sub) : null);
+const wordmark = () => h("span", { class: "wordmark" }, h("span", { class: "cook" }, "Cook"), "Book");
 
 // ---------- screens ----------
 
+const TABS = [["kitchen", "Kitchen"], ["add", "Add"], ["ideas", "Ideas"], ["tobuy", "To buy"]];
+const TAB_OF = { kitchen: "kitchen", item: "kitchen", add: "add", typeIt: "add", review: "add", ideas: "ideas", tobuy: "tobuy", staples: "tobuy" };
+
 function render() {
+  const screens = { kitchen, add, typeIt, review, item, tobuy, staples, ideas, busy };
   const app = document.getElementById("app");
-  const screens = { home, add, typeIt, review, item, tobuy, ideas, settings, busy };
-  app.replaceChildren(...[(screens[view.name] || home)()].flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
+  app.replaceChildren(...[(screens[view.name] || kitchen)()].flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
+  renderTabs();
 }
 
-function title() {
-  return h("h1", {}, "Cook", h("span", { class: "book" }, "Book"));
+function renderTabs() {
+  const nav = document.getElementById("tabs");
+  nav.hidden = false;
+  const current = TAB_OF[view.name];
+  nav.replaceChildren(...TABS.map(([name, label]) => h("button", {
+    "aria-current": current === name ? "page" : null,
+    onclick: () => go(name),
+  }, icon(name, 28), label, name === "tobuy" && state.tobuy.length ? h("span", { class: "badge", "aria-label": `${state.tobuy.length} things` }, state.tobuy.length) : null)));
 }
 
-function home() {
-  const toBuyCount = state.tobuy.length;
+function kitchen() {
   const q = search.trim().toLowerCase();
   const shown = state.items.filter((i) => !q || i.name.toLowerCase().includes(q));
-  const searchBox = h("input", {
-    class: "search", type: "search", placeholder: "🔍 Find something", value: search, "aria-label": "Find something",
-    oninput: (e) => { search = e.target.value; const pos = e.target.selectionStart; render(); const s = document.querySelector(".search"); s.focus(); s.setSelectionRange(pos, pos); },
+  const input = h("input", {
+    type: "search", placeholder: "Search", value: search, "aria-label": "Search your kitchen",
+    oninput: (e) => {
+      search = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const s = document.querySelector(".search input");
+      s.focus();
+      s.setSelectionRange(pos, pos);
+    },
   });
+  const n = state.items.length;
+  const idx = SIZES.indexOf(textSize);
+  const setSize = (i) => { textSize = SIZES[i]; safeSet(SIZE_STORE, String(textSize)); applySize(); render(); };
   return [
-    h("div", { class: "topbar" }, title(), h("button", { class: "icon-btn", "aria-label": "Settings", onclick: () => go("settings") }, "⚙️")),
-    h("div", { class: "row2" },
-      h("button", { class: "big primary", onclick: () => go("add") }, h("span", { class: "emoji" }, "➕"), "Add food"),
-      h("button", { class: "big soft", onclick: () => go("tobuy") }, h("span", { class: "emoji" }, "🛒"), "To buy", toBuyCount ? h("span", { class: "badge" }, toBuyCount) : ""),
-    ),
-    h("button", { class: "big", onclick: () => go("ideas") }, h("span", { class: "emoji" }, "🍳"), "What can I make?"),
-    h("div", { style: "margin-top:14px" }, searchBox),
+    heading("Kitchen", n === 1 ? "1 thing at home" : `${n} things at home`),
+    h("label", { class: "search" }, icon("search", 20), input),
+    q ? null : h("div", { class: "textsz card" }, "Text size", h("span", {},
+      h("button", { "aria-label": "Smaller text", disabled: idx === 0, style: "font-size:.9rem", onclick: () => setSize(idx - 1) }, "A"),
+      h("button", { "aria-label": "Bigger text", disabled: idx === SIZES.length - 1, style: "font-size:1.3rem", onclick: () => setSize(idx + 1) }, "A"))),
+    n === 0 && !q ? h("div", { class: "card", style: "padding:14px;margin-top:12px" },
+      h("p", { style: "margin:0 0 10px" }, "Nothing here yet. Start by adding what's in your kitchen."),
+      h("button", { class: "small-btn", onclick: () => go("add") }, "+ Add food")) : null,
     Object.entries(LOC).map(([loc, label]) => {
       const list = shown.filter((i) => i.location === loc);
-      if (q && list.length === 0) return null;
-      return h("section", { class: "section" },
-        h("h2", {}, label, h("small", {}, list.length ? `${list.length}` : "")),
-        list.length ? list.map(itemRow) : h("div", { class: "empty" }, loc === "leftovers" ? "No leftovers." : "Nothing here yet."),
-      );
+      if (list.length === 0 && (q || n === 0 || loc !== "leftovers")) return null;
+      return [h("h2", { class: "label" }, label), list.length ? list.map(itemCard) : h("div", { class: "empty" }, "No leftovers.")];
     }),
-    q && shown.length === 0 ? h("div", { class: "empty" }, `Nothing called "${search}".`) : null,
+    q && shown.length === 0 ? h("div", { class: "empty", style: "margin-top:1rem" }, `Nothing called "${search}".`) : null,
   ];
 }
 
-function itemRow(i) {
-  const name = h("button", { class: "name", onclick: () => go("item", { id: i.id }) }, i.name, " ›");
-  if (i.location === "leftovers") {
-    return h("div", { class: "item leftover" }, name,
-      h("button", { class: "big", style: "width:auto;min-height:52px", onclick: () => removeItem(i, "Finished") }, "Finished"));
-  }
-  return h("div", { class: "item" }, name, i.kind === "count" ? counter(i) : levels(i));
+function itemCard(i) {
+  const name = h("button", { class: "name", onclick: () => go("item", { id: i.id }) }, i.name);
+  if (i.location === "leftovers")
+    return h("div", { class: "item card" }, h("div", { class: "n" }, name, h("button", { class: "small-btn", onclick: () => removeItem(i, "Finished") }, "Finished")));
+  if (i.kind === "count") return h("div", { class: "item card" }, h("div", { class: "n" }, name, counter(i)));
+  return h("div", { class: "item card" }, h("div", { class: "n" }, name), levels(i));
 }
 
 function levels(i) {
-  return h("div", { class: "levels", role: "group", "aria-label": `How much ${i.name}` },
+  return h("div", { class: "amt", role: "group", "aria-label": `How much ${i.name}` },
     LEVELS.map(([lv, label]) => h("button", {
       "data-level": lv, "aria-pressed": i.level === lv ? "true" : "false",
       onclick: () => { if (i.level !== lv) setItem(i, { level: lv }); },
@@ -149,26 +188,26 @@ function levels(i) {
 }
 
 function counter(i) {
-  return h("div", { class: "counter" },
+  return h("div", { class: "cnt" },
     h("button", { "aria-label": `One less ${i.name}`, onclick: () => i.count > 0 && setItem(i, { count: i.count - 1 }) }, "−"),
-    h("span", { class: `n${i.count === 0 ? " zero" : ""}` }, i.count),
+    h("b", { class: i.count === 0 ? "zero" : null }, i.count),
     h("button", { "aria-label": `One more ${i.name}`, onclick: () => setItem(i, { count: i.count + 1 }) }, "+"),
   );
 }
 
-/** Change an item right away on screen, then save. Big jumps get an undo. */
+/** Change an item right away on screen, then save. Running out gets an undo. */
 function setItem(i, patch) {
   const before = { level: i.level, count: i.count };
   Object.assign(i, patch);
   render();
   act(() => api("PATCH", `items/${i.id}`, patch));
   if (patch.level === "gone" || patch.count === 0)
-    toast(`${i.name} is on the To buy list`, () => api("PATCH", `items/${i.id}`, before));
+    toast(`${i.name} added to To buy`, () => api("PATCH", `items/${i.id}`, before));
 }
 
 function removeItem(i, verb = "Deleted") {
   state.items = state.items.filter((x) => x.id !== i.id);
-  go("home");
+  go("kitchen");
   act(() => api("DELETE", `items/${i.id}`));
   toast(`${verb}: ${i.name}`, () => api("POST", `items/${i.id}/restore`));
 }
@@ -176,20 +215,17 @@ function removeItem(i, verb = "Deleted") {
 // ----- add -----
 
 function add() {
-  const photo = (mode) => h("label", { class: "big primary" },
-    h("span", { class: "emoji" }, mode === "receipt" ? "🧾" : "📷"),
-    mode === "receipt" ? "Photo of a receipt" : "Photo of food",
+  const photo = (mode, cls, ic, title, sub) => h("label", { class: `btn ${cls}` },
+    h("span", { class: "ic" }, icon(ic)), h("span", {}, title, h("small", {}, sub)),
     h("input", { type: "file", accept: "image/*", class: "sr", onchange: (e) => e.target.files[0] && readPhoto(e.target.files[0], mode) }));
   return [
-    back(),
-    h("h1", {}, "Add food"),
-    h("div", { class: "stack" },
-      photo("receipt"),
-      photo("item"),
-      h("button", { class: "big", onclick: () => go("typeIt") }, h("span", { class: "emoji" }, "✏️"), "Type or say it"),
-      h("button", { class: "big", onclick: () => go("review", { items: [{ name: "", location: "leftovers", kind: "level", count: 1 }], focus: true }) },
-        h("span", { class: "emoji" }, "🥡"), "Add leftovers"),
-    ),
+    heading("Add food", "Pick the easiest way"),
+    photo("receipt", "primary", "receipt", "Snap a receipt", "Adds everything you bought"),
+    photo("item", "", "camera", "Take a photo", "Of one thing, or a few"),
+    h("button", { class: "btn", onclick: () => go("typeIt") }, h("span", { class: "ic" }, icon("keyboard")), h("span", {}, "Type it", h("small", {}, '"2 cans of beans"'))),
+    h("button", { class: "btn", onclick: () => go("typeIt", { say: true }) }, h("span", { class: "ic" }, icon("mic")), h("span", {}, "Say it", h("small", {}, "Talk, and it writes it down"))),
+    h("button", { class: "btn", onclick: () => go("review", { items: [{ name: "", location: "leftovers", kind: "level", count: 1 }], focus: true }) },
+      h("span", { class: "ic" }, icon("bowl")), h("span", {}, "Leftovers", h("small", {}, "Save what's left from a meal"))),
     h("p", { class: "hint" }, "You'll see everything before it's added, and you can fix anything."),
   ];
 }
@@ -199,12 +235,9 @@ function typeIt() {
   setTimeout(() => box.focus(), 50);
   return [
     back("add"),
-    h("h1", {}, "Type or say it"),
-    h("p", { class: "hint" }, "To talk instead of type, tap the 🎤 microphone on the keyboard."),
+    heading(view.say ? "Say it" : "Type it", view.say ? "Tap the 🎤 microphone on the keyboard, then talk." : "List everything, with commas or \"and\"."),
     box,
-    h("div", { class: "stack" },
-      h("button", { class: "big primary", onclick: () => box.value.trim() && readText(box.value) }, "Next"),
-    ),
+    h("button", { class: "btn primary center", style: "margin-top:12px", onclick: () => box.value.trim() && readText(box.value) }, "Next"),
   ];
 }
 
@@ -226,13 +259,14 @@ async function readPhoto(file, mode) {
 }
 
 async function readText(text) {
+  const say = view.say;
   go("busy", { text: "Reading…" });
   try {
     const r = await api("POST", "read", { text });
     if (!r.items.length) throw new Error("CookBook didn't find anything to add.");
     go("review", { items: r.items });
   } catch (e) {
-    go("typeIt", { text });
+    go("typeIt", { text, say });
     toast(e.message);
   }
 }
@@ -262,18 +296,18 @@ function review() {
   const items = view.items;
   const rows = items.map((it, idx) => {
     const name = h("input", { class: "field", value: it.name, "aria-label": "Name", placeholder: "What is it?", oninput: (e) => { it.name = e.target.value; } });
-    if (view.focus && idx === 0) setTimeout(() => name.focus(), 50);
+    if (view.focus && idx === items.length - 1) setTimeout(() => name.focus(), 50);
     const where = h("select", { class: "field", "aria-label": "Where it goes", onchange: (e) => { it.location = e.target.value; render(); } },
       Object.entries(LOC).map(([v, l]) => h("option", { value: v, selected: it.location === v }, l)));
     const amount = it.location === "leftovers" ? h("span") : it.kind === "count"
-      ? h("div", { class: "counter" },
+      ? h("div", { class: "cnt" },
           h("button", { "aria-label": "One less", onclick: () => { it.count = Math.max(1, it.count - 1); render(); } }, "−"),
-          h("span", { class: "n" }, it.count),
+          h("b", {}, it.count),
           h("button", { "aria-label": "One more", onclick: () => { it.count += 1; render(); } }, "+"))
-      : h("button", { class: "chip", onclick: () => { it.kind = "count"; it.count = Math.max(1, it.count || 1); render(); } }, "Count them");
-    return h("div", { class: "review" },
-      h("div", { class: "top" }, name, h("button", { class: "x", "aria-label": `Remove ${it.name}`, onclick: () => { items.splice(idx, 1); render(); } }, "✕")),
-      h("div", { class: "bottom" }, where, amount));
+      : h("button", { class: "small-btn", onclick: () => { it.kind = "count"; it.count = Math.max(1, it.count || 1); render(); } }, "Count them");
+    return h("div", { class: "review card" },
+      h("div", { class: "r1" }, name, h("button", { class: "x", "aria-label": `Remove ${it.name || "this"}`, onclick: () => { items.splice(idx, 1); view.focus = false; render(); } }, "✕")),
+      h("div", { class: "r2" }, where, amount));
   });
   const save = async () => {
     const ready = items.filter((i) => i.name.trim());
@@ -282,7 +316,7 @@ function review() {
     try {
       const r = await api("POST", "items", { items: ready });
       await refresh();
-      go("home");
+      go("kitchen");
       const ids = r.items.map((x) => x.id);
       toast(`Added ${ids.length} ${ids.length === 1 ? "thing" : "things"}`, () => Promise.all(ids.map((id) => api("DELETE", `items/${id}`))));
     } catch (e) {
@@ -293,13 +327,10 @@ function review() {
   const n = items.length;
   return [
     back("add", "Cancel"),
-    h("h1", {}, "Check these"),
-    h("p", { class: "sub" }, "Fix any names, and tap ✕ on anything that's wrong."),
+    heading("Check these", "Fix any names, and tap ✕ on anything that's wrong."),
     rows,
-    h("div", { class: "stack" },
-      h("button", { class: "big", onclick: () => { items.push({ name: "", location: "pantry", kind: "level", count: 1 }); view.focus = false; render(); const f = document.querySelectorAll(".review .field"); f[f.length - 2]?.focus(); } }, "➕ Add another"),
-      h("button", { class: "big primary", onclick: save, disabled: n === 0 }, n === 1 ? "Add it" : `Add these ${n}`),
-    ),
+    h("button", { class: "btn center", onclick: () => { items.push({ name: "", location: "pantry", kind: "level", count: 1 }); view.focus = true; render(); } }, "+ Add another"),
+    h("button", { class: "btn primary center", onclick: save, disabled: n === 0 }, n === 1 ? "Add it" : `Add these ${n}`),
   ];
 }
 
@@ -307,27 +338,25 @@ function review() {
 
 function item() {
   const i = state.items.find((x) => x.id === view.id);
-  if (!i) return home();
+  if (!i) return kitchen();
   const name = h("input", { class: "field", value: i.name, "aria-label": "Name" });
-  const saveName = () => { const v = name.value.trim(); if (v && v !== i.name) act(() => api("PATCH", `items/${i.id}`, { name: v })); };
-  name.addEventListener("change", saveName);
+  name.addEventListener("change", () => { const v = name.value.trim(); if (v && v !== i.name) act(() => api("PATCH", `items/${i.id}`, { name: v })); });
+  const patch = (p) => { Object.assign(i, p); render(); act(() => api("PATCH", `items/${i.id}`, p)); };
   return [
-    back("home", "Done"),
-    h("h1", {}, i.name),
+    back("kitchen", "Done"),
+    heading(i.name),
     h("label", { class: "lbl" }, "Name"), name,
-    h("label", { class: "lbl" }, "Where is it?"),
+    h("div", { class: "lbl" }, "Where is it?"),
     h("div", { class: "choices" }, Object.entries(LOC).map(([v, l]) =>
-      h("button", { "aria-pressed": i.location === v ? "true" : "false", onclick: () => { i.location = v; render(); act(() => api("PATCH", `items/${i.id}`, { location: v })); } }, l))),
+      h("button", { "aria-pressed": i.location === v ? "true" : "false", onclick: () => patch({ location: v }) }, l))),
     i.location === "leftovers" ? null : [
-      h("label", { class: "lbl" }, "How much is left?"),
+      h("div", { class: "lbl" }, "How do you keep track?"),
       h("div", { class: "choices" },
-        h("button", { "aria-pressed": i.kind === "level" ? "true" : "false", onclick: () => { i.kind = "level"; render(); act(() => api("PATCH", `items/${i.id}`, { kind: "level" })); } }, "Full / Half / Low"),
-        h("button", { "aria-pressed": i.kind === "count" ? "true" : "false", onclick: () => { i.kind = "count"; render(); act(() => api("PATCH", `items/${i.id}`, { kind: "count" })); } }, "Count them")),
+        h("button", { "aria-pressed": i.kind === "level" ? "true" : "false", onclick: () => patch({ kind: "level" }) }, "Full / Half / Low"),
+        h("button", { "aria-pressed": i.kind === "count" ? "true" : "false", onclick: () => patch({ kind: "count" }) }, "Count them")),
       h("div", { style: "margin-top:12px" }, i.kind === "count" ? counter(i) : levels(i)),
     ],
-    h("div", { class: "stack", style: "margin-top:2rem" },
-      h("button", { class: "big danger", onclick: () => removeItem(i) }, "🗑 Delete"),
-    ),
+    h("button", { class: "btn danger", style: "margin-top:2rem", onclick: () => removeItem(i) }, "Delete"),
   ];
 }
 
@@ -340,22 +369,18 @@ function tobuy() {
   const onList = new Set(state.tobuy.filter((t) => t.staple_id !== null).map((t) => t.staple_id));
   const offList = state.staples.filter((s) => !onList.has(s.id));
   return [
-    back(),
-    h("h1", {}, "To buy"),
-    state.tobuy.length ? null : h("p", { class: "sub" }, "Nothing to buy. Things you mark Low or Gone show up here."),
-    state.tobuy.map((t) => h("div", { class: "tobuy" },
-      h("button", { class: "check", "aria-label": `Got ${t.name}`, onclick: () => gotIt(t) }, "✓"),
-      h("span", { class: "name" }, t.name),
+    heading("To buy", "Running low or out"),
+    state.tobuy.length ? h("div", { class: "buy card" }, state.tobuy.map((t) => h("div", { class: "row" },
+      h("button", { class: "check", onclick: () => gotIt(t) }, h("span", { class: "box", "aria-hidden": "true" }), h("span", {}, t.name, h("span", { class: "sr" }, ", tap when you have it"))),
       h("button", { class: "del", "aria-label": `Take ${t.name} off the list`, onclick: () => {
         act(() => api("DELETE", `tobuy/${t.id}`));
-        toast(`Took off: ${t.name}`, () => api("POST", `tobuy/${t.id}/restore`));
-      } }, "✕"))),
+        toast(`${t.name} taken off`, () => api("POST", `tobuy/${t.id}/restore`));
+      } }, "✕")))) : h("p", { class: "hint" }, "Nothing to buy. Things you mark Low or Gone show up here."),
     h("div", { class: "inline-add" }, input, h("button", { onclick: addTyped }, "Add")),
-    offList.length ? [
-      h("h2", {}, "Out of something you always have?"),
-      h("p", { class: "hint" }, "Tap it to add it to the list."),
-      h("div", { class: "chips" }, offList.map((s) => h("button", { class: "chip", onclick: () => act(() => api("POST", "tobuy", { name: s.name, staple_id: s.id })) }, s.name))),
-    ] : null,
+    h("h2", { class: "label" }, "Out of something you always have?"),
+    offList.length ? h("div", { class: "chip-row" }, offList.map((s) => h("button", { class: "chip", onclick: () => act(() => api("POST", "tobuy", { name: s.name, staple_id: s.id })) }, `+ ${s.name}`))) :
+      h("p", { class: "hint" }, state.staples.length ? "They're all on the list." : "Make a list of things you always keep around, like eggs and butter."),
+    h("button", { class: "small-btn", style: "margin-top:12px", onclick: () => go("staples") }, "Edit always-have list"),
   ];
 }
 
@@ -364,7 +389,25 @@ function gotIt(t) {
   render();
   let result = null;
   act(async () => { result = await api("POST", `tobuy/${t.id}/bought`); });
-  toast(`Got it: ${t.name}`, () => api("POST", `tobuy/${t.id}/unbought`, { before: result && result.before }));
+  toast(`${t.name} crossed off`, () => api("POST", `tobuy/${t.id}/unbought`, { before: result && result.before }));
+}
+
+function staples() {
+  const input = h("input", { class: "field", placeholder: "Like: eggs, butter, flour", "aria-label": "Add an always-have item", enterkeyhint: "done" });
+  const addStaple = () => { const v = input.value.trim(); if (v) act(() => api("POST", "staples", { name: v })); };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") addStaple(); });
+  setTimeout(() => state.staples.length || input.focus(), 50);
+  return [
+    back("tobuy"),
+    heading("Always have", "Things you keep around. Meal ideas count on these."),
+    state.staples.length ? h("div", { class: "buy card list" }, state.staples.map((s) => h("div", { class: "row" },
+      h("span", { class: "name" }, s.name),
+      h("button", { class: "del", "aria-label": `Remove ${s.name}`, onclick: () => {
+        act(() => api("DELETE", `staples/${s.id}`));
+        toast(`${s.name} removed`, () => api("POST", `staples/${s.id}/restore`));
+      } }, "✕")))) : null,
+    h("div", { class: "inline-add" }, input, h("button", { onclick: addStaple }, "Add")),
+  ];
 }
 
 // ----- meal ideas -----
@@ -372,35 +415,36 @@ function gotIt(t) {
 function ideas() {
   if (!view.result && !view.loading && !view.error) loadIdeas();
   const outIds = new Set(state.tobuy.filter((t) => t.staple_id !== null).map((t) => t.staple_id));
-  const stapleChips = state.staples.length ? [
-    h("h2", {}, "Out of something?"),
-    h("p", { class: "hint" }, "CookBook assumes you have these. Tap any you're out of, then tap Try again."),
-    h("div", { class: "chips" }, state.staples.map((s) => {
-      const out = outIds.has(s.id);
-      return h("button", { class: `chip${out ? " out" : ""}`, "aria-pressed": out ? "true" : "false", onclick: () => toggleStaple(s, out) }, s.name);
-    })),
-  ] : null;
   const r = view.result;
   let body;
   if (view.loading) body = h("div", { class: "busy" }, h("div", { class: "spinner" }), "Thinking about what you have…");
   else if (view.error) body = h("div", { class: "error" }, view.error);
-  else if (r && r.empty) body = h("p", { class: "sub" }, "Add some food first, and CookBook will suggest meals.");
+  else if (r && r.empty) body = h("p", { class: "hint" }, "Add some food first, and CookBook will suggest meals.");
   else if (r) body = [
-    h("h2", {}, "You can make"),
-    r.ready.length ? r.ready.map((d) => h("div", { class: "idea" }, h("div", { class: "dish" }, d.dish), h("div", { class: "uses" }, d.uses.join(", ")))) :
-      h("p", { class: "sub" }, "Nothing with everything on hand. See below."),
+    r.ready.length ? r.ready.map((d) => h("div", { class: "idea card" }, h("b", {}, d.dish), h("div", { class: "chips" }, d.uses.map((u) => h("span", {}, u))))) :
+      h("p", { class: "hint" }, "Nothing with everything on hand right now."),
     r.missingOne.length ? [
-      h("h2", {}, "Missing just one thing"),
-      r.missingOne.map((d) => h("div", { class: "idea" }, h("div", { class: "dish" }, d.dish), h("div", { class: "uses" }, d.uses.join(", ")), h("div", { class: "missing" }, `Need: ${d.missing}`))),
+      h("h2", { class: "label" }, "Missing one thing"),
+      r.missingOne.map((d) => h("div", { class: "idea card" },
+        h("b", {}, d.dish),
+        h("div", { class: "chips" }, d.uses.map((u) => h("span", {}, u)), h("span", { class: "miss" }, `Need ${d.missing.toLowerCase()}`)),
+        state.tobuy.some((t) => t.name.toLowerCase() === d.missing.toLowerCase())
+          ? h("span", { class: "hint", style: "margin:0" }, "On your To buy list")
+          : h("button", { class: "small-btn", onclick: () => { act(() => api("POST", "tobuy", { name: d.missing })); toast(`${d.missing} added to To buy`); } }, "+ Add to To buy"))),
     ] : null,
   ];
   return [
-    back(),
-    h("h1", {}, "What can I make?"),
+    heading("What can I make?", "From what you have now"),
     body,
-    stapleChips,
-    h("div", { class: "stack", style: "margin-top:1.5rem" },
-      h("button", { class: "big primary", disabled: view.loading, onclick: () => { view = { name: "ideas" }; render(); } }, "🔄 Try again")),
+    state.staples.length ? [
+      h("h2", { class: "label" }, "Out of something?"),
+      h("p", { class: "hint" }, "CookBook counts on these. Tap any you're out of, then Try again."),
+      h("div", { class: "chip-row" }, state.staples.map((s) => {
+        const out = outIds.has(s.id);
+        return h("button", { class: "chip", "aria-pressed": out ? "true" : "false", onclick: () => toggleStaple(s, out) }, out ? `Out of ${s.name.toLowerCase()}` : s.name);
+      })),
+    ] : null,
+    h("button", { class: "btn primary center", style: "margin-top:1.2rem", disabled: view.loading, onclick: () => { view = { name: "ideas" }; render(); } }, "Try again"),
   ];
 }
 
@@ -422,44 +466,21 @@ function toggleStaple(s, out) {
     else await api("POST", "tobuy", { name: s.name, staple_id: s.id });
     view = { name: "ideas", result: keep };
   });
-  if (!out) toast(`${s.name} is on the To buy list`);
-}
-
-// ----- settings -----
-
-function settings() {
-  const size = Number(safeGet(SIZE_STORE)) || 1.15;
-  const input = h("input", { class: "field", placeholder: "Like: eggs, butter, flour", "aria-label": "Add an always-have item", enterkeyhint: "done" });
-  const addStaple = () => { const v = input.value.trim(); if (v) act(() => api("POST", "staples", { name: v })); };
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter") addStaple(); });
-  return [
-    back(),
-    h("h1", {}, "Settings"),
-    h("h2", {}, "Text size"),
-    h("div", { class: "sizes" }, SIZES.map(([s, label]) => h("button", {
-      "aria-pressed": s === size ? "true" : "false", style: `font-size:${s}rem`,
-      onclick: () => { safeSet(SIZE_STORE, String(s)); applySize(s); render(); },
-    }, label))),
-    h("h2", {}, "Things you always have"),
-    h("p", { class: "hint" }, "CookBook assumes these are in the house when it suggests meals. When you run out, add it to To buy."),
-    state.staples.map((s) => h("div", { class: "tobuy" },
-      h("span", { class: "name" }, s.name),
-      h("button", { class: "del", "aria-label": `Remove ${s.name}`, onclick: () => {
-        act(() => api("DELETE", `staples/${s.id}`));
-        toast(`Removed: ${s.name}`, () => api("POST", `staples/${s.id}/restore`));
-      } }, "✕"))),
-    h("div", { class: "inline-add" }, input, h("button", { onclick: addStaple }, "Add")),
-  ];
+  if (!out) toast(`${s.name} added to To buy`);
 }
 
 // ---------- start ----------
 
+function startScreen(...kids) {
+  document.getElementById("app").replaceChildren(h("div", { class: "brand" }, wordmark(), h("p", { class: "tagline" }, "The Cook family's kitchen")), ...kids);
+}
+
 if (!key) {
-  document.getElementById("app").replaceChildren(title(), h("p", { class: "sub" }, "Open CookBook from the link James sent you."));
+  startScreen(h("p", {}, "Open CookBook from the link James sent you."));
 } else {
+  startScreen(h("div", { class: "busy" }, h("div", { class: "spinner" })));
   refresh().catch((e) => {
-    document.getElementById("app").replaceChildren(title(), h("div", { class: "error" }, e.message),
-      h("button", { class: "big", onclick: () => location.reload() }, "Try again"));
+    startScreen(h("div", { class: "error" }, e.message), h("button", { class: "btn primary center", onclick: () => location.reload() }, "Try again"));
   });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && ["home", "tobuy"].includes(view.name)) refresh().catch(() => {}); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && ["kitchen", "tobuy"].includes(view.name)) refresh().catch(() => {}); });
 }
