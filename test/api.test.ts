@@ -106,11 +106,30 @@ describe("to-buy list", () => {
 
 describe("reading photos and text", () => {
   it("returns what the AI read without saving it", async () => {
-    ai.photo = { ok: true, data: { items: [{ name: "Whole milk", location: "fridge", kind: "level", count: 1 }] } };
+    ai.photo = { ok: true, data: { items: [{ name: "Whole milk", location: "fridge", kind: "level", level: "full", count: 1 }] } };
     const r = await api.post("/api/read", { image: "aGVsbG8=", mode: "receipt" });
     expect(r.body.items).toHaveLength(1);
     expect(ai.calls).toEqual(["photo:receipt"]);
     expect((await api.get("/api/state")).body.items).toEqual([]);
+  });
+  it("reads a shelf photo and keeps the guessed amounts when adding", async () => {
+    ai.photo = {
+      ok: true,
+      data: {
+        items: [
+          { name: "Peanut butter", location: "pantry", kind: "level", level: "half", count: 1 },
+          { name: "Black beans", location: "pantry", kind: "count", level: "full", count: 3 },
+        ],
+      },
+    };
+    const r = await api.post("/api/read", { image: "aGVsbG8=", mode: "shelf" });
+    expect(ai.calls).toEqual(["photo:shelf"]);
+    await api.post("/api/items", { items: r.body.items });
+    const items = (await api.get("/api/state")).body.items;
+    expect(items.map((i: any) => [i.name, i.kind, i.level, i.count])).toEqual([
+      ["Black beans", "count", "full", 3],
+      ["Peanut butter", "level", "half", 1],
+    ]);
   });
   it("falls back to simple splitting for text when AI is off", async () => {
     const off = client(env, { ai: () => null });

@@ -96,7 +96,7 @@ const NO_AI = "Reading photos isn't turned on yet. Type items in for now.";
 async function read(b: Record<string, unknown>, env: Env, deps: Deps, store: Store): Promise<Response> {
   const text = typeof b.text === "string" ? b.text.trim().slice(0, 2000) : "";
   const image = typeof b.image === "string" ? b.image : "";
-  const mode = b.mode === "receipt" ? "receipt" : "item";
+  const mode = b.mode === "receipt" || b.mode === "shelf" ? b.mode : "item";
   if (!text && !image) throw new BadInput("text or image is required");
   if (image.length > MAX_IMAGE_B64) throw new BadInput("That photo is too big.");
 

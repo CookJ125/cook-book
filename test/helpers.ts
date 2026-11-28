@@ -37,7 +37,7 @@ export class FakeAi extends Ai {
   constructor() {
     super({} as Anthropic);
   }
-  override async readPhoto(_img: string, mode: "receipt" | "item") {
+  override async readPhoto(_img: string, mode: "receipt" | "item" | "shelf") {
     this.calls.push(`photo:${mode}`);
     return this.photo;
   }

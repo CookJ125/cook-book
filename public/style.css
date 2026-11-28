@@ -95,6 +95,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .amt button[aria-pressed="true"][data-level="low"] { background: var(--low); color: #fff; }
 .amt button[aria-pressed="true"][data-level="gone"] { background: var(--gone); color: #fff; }
 
+.amt.amt3 { grid-template-columns: repeat(3, 1fr); }
 .cnt { display: flex; align-items: center; gap: 10px; }
 .cnt b { min-width: 1.6em; text-align: center; font-size: 1.15rem; }
 .cnt b.zero { color: var(--low); }

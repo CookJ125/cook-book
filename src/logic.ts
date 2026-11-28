@@ -27,6 +27,7 @@ export function cleanName(name: string): string {
 }
 
 const FREEZER = /\b(frozen|ice cream|popsicle|ice pops?|freezer|tater tots|fish sticks)\b/i;
+const SHELF_STABLE = /\b(peanut|almond|nut|apple|cookie) butter\b|\b(evaporated|condensed|powdered|shelf.stable) milk\b|\bcream of\b|\bcanned\b/i;
 const LEFTOVERS = /\bleftovers?\b/i;
 const FRIDGE =
   /\b(milk|cream|creamer|cheese|yogh?urt|butter|eggs?|sour cream|cottage|lettuce|spinach|kale|salad|celery|carrots?|cucumbers?|broccoli|cauliflower|berries|strawberr(y|ies)|blueberr(y|ies)|grapes|lemons?|limes?|bell peppers?|zucchini|mushrooms?|green onions?|cilantro|parsley|herbs|tofu|hummus|salsa|juice|chicken|beef|pork|steak|turkey|ham|bacon|sausages?|hot dogs?|deli|lunch meat|fish|salmon|shrimp|ground|mayo(nnaise)?|ketchup|mustard|pickles|jam|jelly|tortillas?)\b/i;
@@ -35,6 +36,7 @@ const FRIDGE =
 export function guessLocation(name: string): Location {
   if (LEFTOVERS.test(name)) return "leftovers";
   if (FREEZER.test(name)) return "freezer";
+  if (SHELF_STABLE.test(name)) return "pantry";
   if (FRIDGE.test(name)) return "fridge";
   return "pantry";
 }
