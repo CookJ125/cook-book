@@ -6,7 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "d1_databases": [
-    { "binding": "DB", "database_name": "cookbook", "database_id": "REPLACE_AFTER_CREATE", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "cookbook", "database_id": "7c363153-ae94-4e8b-b635-8114ed178f29", "migrations_dir": "migrations" }
   ],
   "observability": { "enabled": true }
 }
