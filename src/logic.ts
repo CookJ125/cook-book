@@ -1,0 +1,121 @@
+// Pure rules shared by the server: no database, no network.
+
+export type Location = "pantry" | "fridge" | "freezer" | "leftovers";
+export type Level = "full" | "half" | "low" | "gone";
+export type Kind = "level" | "count";
+
+export const LOCATIONS: Location[] = ["pantry", "fridge", "freezer", "leftovers"];
+export const LEVELS: Level[] = ["full", "half", "low", "gone"];
+
+export interface NewItem {
+  name: string;
+  location: Location;
+  kind: Kind;
+  count: number;
+}
+
+/** An item needs restocking when it is Low or Gone, or a counted item hits 0. */
+export function needsRestock(item: { kind: Kind; level: Level; count: number }): boolean {
+  if (item.kind === "count") return item.count <= 0;
+  return item.level === "low" || item.level === "gone";
+}
+
+/** Tidy a name a person typed: trim, collapse spaces, capitalise the first letter. */
+export function cleanName(name: string): string {
+  const s = name.replace(/\s+/g, " ").trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+const FREEZER = /\b(frozen|ice cream|popsicle|ice pops?|freezer|tater tots|fish sticks)\b/i;
+const LEFTOVERS = /\bleftovers?\b/i;
+const FRIDGE =
+  /\b(milk|cream|creamer|cheese|yogh?urt|butter|eggs?|sour cream|cottage|lettuce|spinach|kale|salad|celery|carrots?|cucumbers?|broccoli|cauliflower|berries|strawberr(y|ies)|blueberr(y|ies)|grapes|lemons?|limes?|bell peppers?|zucchini|mushrooms?|green onions?|cilantro|parsley|herbs|tofu|hummus|salsa|juice|chicken|beef|pork|steak|turkey|ham|bacon|sausages?|hot dogs?|deli|lunch meat|fish|salmon|shrimp|ground|mayo(nnaise)?|ketchup|mustard|pickles|jam|jelly|tortillas?)\b/i;
+
+/** Best guess at where an item lives. People can change it, so pantry is a safe default. */
+export function guessLocation(name: string): Location {
+  if (LEFTOVERS.test(name)) return "leftovers";
+  if (FREEZER.test(name)) return "freezer";
+  if (FRIDGE.test(name)) return "fridge";
+  return "pantry";
+}
+
+const NUMBER_WORDS: Record<string, number> = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
+  seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, dozen: 12,
+};
+const UNIT = /^(cans?|boxes|box|bags?|bottles?|jars?|packs?|packages?|cartons?|loaf|loaves|bunch(es)?|heads?|pounds?|lbs?|of)\s+/i;
+
+/**
+ * Split typed or spoken text into items without AI:
+ * "2 cans of black beans, milk and a dozen eggs" -> three items.
+ * Used when AI is unavailable, so it only needs to be good enough.
+ */
+export function parseItemsText(text: string): NewItem[] {
+  return text
+    .split(/,|;|\n|\band\b|\balso\b/i)
+    .map((part) => part.trim().replace(/[.!?]+$/, ""))
+    .filter(Boolean)
+    .map((part) => {
+      let rest = part.replace(/^(a|one)\s+dozen\b/i, "12").replace(/^half\s+a\s+dozen\b/i, "6");
+      let count = 1;
+      let counted = false;
+      const m = rest.match(/^(\d+|[a-z]+)\s+/i);
+      if (m) {
+        const word = m[1].toLowerCase();
+        const n = /^\d+$/.test(word) ? parseInt(word, 10) : NUMBER_WORDS[word];
+        if (n !== undefined) {
+          count = n;
+          counted = n > 1 || /^\d+$/.test(word);
+          rest = rest.slice(m[0].length);
+        }
+      }
+      let hadUnit = false;
+      while (UNIT.test(rest)) {
+        rest = rest.replace(UNIT, "");
+        hadUnit = true;
+      }
+      const name = cleanName(rest);
+      const kind: Kind = counted && (hadUnit || count > 1) ? "count" : "level";
+      return { name, location: guessLocation(name), kind, count: kind === "count" ? count : 1 };
+    })
+    .filter((i) => i.name.length > 0);
+}
+
+/** Loose match between an ingredient the AI named and something in the house. */
+export function sameFood(a: string, b: string): boolean {
+  const norm = (s: string) =>
+    s.toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim().replace(/(es|s)$/, "");
+  const x = norm(a);
+  const y = norm(b);
+  if (!x || !y) return false;
+  return x === y || x.includes(y) || y.includes(x);
+}
+
+export interface Idea {
+  dish: string;
+  uses: string[];
+}
+export interface MissingIdea extends Idea {
+  missing: string;
+}
+
+/**
+ * Keep only "ready" dishes whose key ingredients are all in the house,
+ * and "missing one" dishes where exactly the named item is absent.
+ * The AI is good at this but not perfect; this is the backstop.
+ */
+export function checkIdeas(
+  have: string[],
+  ready: Idea[],
+  missingOne: MissingIdea[],
+): { ready: Idea[]; missingOne: MissingIdea[] } {
+  const inHouse = (food: string) => have.some((h) => sameFood(food, h));
+  const okReady: Idea[] = [];
+  const okMissing: MissingIdea[] = [...missingOne.filter((d) => !inHouse(d.missing) && d.uses.every(inHouse))];
+  for (const d of ready) {
+    const absent = d.uses.filter((u) => !inHouse(u));
+    if (absent.length === 0) okReady.push(d);
+    else if (absent.length === 1) okMissing.push({ ...d, uses: d.uses.filter(inHouse), missing: absent[0] });
+  }
+  return { ready: okReady, missingOne: okMissing };
+}

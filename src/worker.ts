@@ -1,0 +1,147 @@
+// HTTP entry point: checks the household key, then routes /api/* requests.
+// Everything else is the app's static files (public/), served by Cloudflare.
+import { Ai } from "./ai";
+import { checkIdeas, parseItemsText } from "./logic";
+import { BadInput, findHousehold, Store } from "./store";
+
+export interface Env {
+  DB: D1Database;
+  ASSETS: Fetcher;
+  ANTHROPIC_API_KEY?: string;
+  AI_DAILY_CAP?: string;
+}
+
+/** Lets tests swap in a fake AI. */
+export interface Deps {
+  ai: (env: Env) => Ai | null;
+}
+
+const realDeps: Deps = {
+  ai: (env) => (env.ANTHROPIC_API_KEY ? Ai.fromKey(env.ANTHROPIC_API_KEY) : null),
+};
+
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+const MAX_IMAGE_B64 = 6_000_000; // about 4.5 MB of JPEG; the app shrinks photos well below this
+
+export async function handle(req: Request, env: Env, deps: Deps): Promise<Response> {
+  const url = new URL(req.url);
+  if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+
+  const household = await findHousehold(env.DB, req.headers.get("x-cookbook-key") ?? "");
+  if (household === null) return json({ error: "This link isn't set up. Ask James for the CookBook link." }, 401);
+  const store = new Store(env.DB, household);
+
+  const parts = url.pathname.slice(5).split("/").filter(Boolean); // after "/api/"
+  const [resource, idPart, action] = parts;
+  const id = idPart ? Number(idPart) : NaN;
+  const body = async () => (req.method === "GET" ? {} : ((await req.json().catch(() => ({}))) as Record<string, unknown>));
+  const m = req.method;
+
+  try {
+    if (resource === "state" && m === "GET") return json(await store.state());
+
+    if (resource === "items") {
+      if (!idPart && m === "POST") return json({ items: await store.addItems((await body()).items) });
+      if (Number.isInteger(id)) {
+        if (!action && m === "PATCH") return json({ item: await store.updateItem(id, await body()) });
+        if (!action && m === "DELETE") return (await store.deleteItem(id), json({ ok: true }));
+        if (action === "restore" && m === "POST") return (await store.restoreItem(id), json({ ok: true }));
+      }
+    }
+
+    if (resource === "staples") {
+      if (!idPart && m === "POST") return json({ staple: await store.addStaple(await body()) });
+      if (Number.isInteger(id)) {
+        if (!action && m === "PATCH") return json({ staple: await store.renameStaple(id, await body()) });
+        if (!action && m === "DELETE") return (await store.softDelete("staples", id), json({ ok: true }));
+        if (action === "restore" && m === "POST") return (await store.restore("staples", id), json({ ok: true }));
+      }
+    }
+
+    if (resource === "tobuy") {
+      if (!idPart && m === "POST") return json({ entry: await store.addToBuy(await body()) });
+      if (Number.isInteger(id)) {
+        if (!action && m === "PATCH") return json({ entry: await store.renameToBuy(id, await body()) });
+        if (!action && m === "DELETE") return (await store.softDelete("tobuy", id), json({ ok: true }));
+        if (action === "bought" && m === "POST") return json(await store.bought(id));
+        if (action === "unbought" && m === "POST") return (await store.unbought(id, (await body()).before), json({ ok: true }));
+        if (action === "restore" && m === "POST") return (await store.restore("tobuy", id), json({ ok: true }));
+      }
+    }
+
+    if (resource === "read" && m === "POST") return await read(await body(), env, deps, store);
+    if (resource === "ideas" && m === "POST") return await ideas(env, deps, store);
+  } catch (e) {
+    if (e instanceof BadInput) return json({ error: e.message }, 400);
+    console.error(e);
+    return json({ error: "Something went wrong. Try again." }, 500);
+  }
+  return json({ error: "not found" }, 404);
+}
+
+async function aiOrNull(env: Env, deps: Deps, store: Store): Promise<Ai | "capped" | null> {
+  const ai = deps.ai(env);
+  if (!ai) return null;
+  const cap = Number(env.AI_DAILY_CAP ?? "60");
+  if (!(await store.takeAiCall(cap))) return "capped";
+  return ai;
+}
+
+const CAPPED = "CookBook has done a lot of reading today. Type items in for now, and try photos again tomorrow.";
+const NO_AI = "Reading photos isn't turned on yet. Type items in for now.";
+
+/** Turn a photo or text into a list of items for the review screen. Nothing is saved here. */
+async function read(b: Record<string, unknown>, env: Env, deps: Deps, store: Store): Promise<Response> {
+  const text = typeof b.text === "string" ? b.text.trim().slice(0, 2000) : "";
+  const image = typeof b.image === "string" ? b.image : "";
+  const mode = b.mode === "receipt" ? "receipt" : "item";
+  if (!text && !image) throw new BadInput("text or image is required");
+  if (image.length > MAX_IMAGE_B64) throw new BadInput("That photo is too big.");
+
+  const ai = await aiOrNull(env, deps, store);
+  if (ai === null || ai === "capped") {
+    if (text) return json({ items: parseItemsText(text), note: null });
+    return json({ error: ai === "capped" ? CAPPED : NO_AI }, 503);
+  }
+  try {
+    const res = image ? await ai.readPhoto(image, mode) : await ai.readText(text);
+    if (!res.ok) {
+      if (text) return json({ items: parseItemsText(text), note: null });
+      return json({ error: "CookBook couldn't read that photo. Try again with more light, or type the items." }, 422);
+    }
+    return json({ items: res.data.items, note: null });
+  } catch (e) {
+    console.error(e);
+    if (text) return json({ items: parseItemsText(text), note: null });
+    return json({ error: "CookBook couldn't read that photo right now. Try again in a minute." }, 502);
+  }
+}
+
+async function ideas(env: Env, deps: Deps, store: Store): Promise<Response> {
+  const { items, staples, tobuy } = await store.state();
+  // Low still counts as having some; Gone and 0 don't. Leftovers are meals already, so they're left out.
+  const have = items
+    .filter((i) => i.location !== "leftovers" && (i.kind === "count" ? i.count > 0 : i.level !== "gone"))
+    .map((i) => i.name);
+  const outStaples = new Set(tobuy.filter((t) => t.staple_id !== null).map((t) => t.staple_id));
+  const stocked = staples.filter((s) => !outStaples.has(s.id)).map((s) => s.name);
+  if (have.length + stocked.length === 0) return json({ ready: [], missingOne: [], empty: true });
+
+  const ai = await aiOrNull(env, deps, store);
+  if (ai === null) return json({ error: "Meal ideas aren't turned on yet." }, 503);
+  if (ai === "capped") return json({ error: "CookBook has given a lot of ideas today. Try again tomorrow." }, 503);
+  try {
+    const res = await ai.ideas(have, stocked);
+    if (!res.ok) return json({ error: "CookBook couldn't come up with ideas. Try again." }, 502);
+    return json(checkIdeas([...have, ...stocked, "salt", "pepper", "water", "oil"], res.data.ready, res.data.missingOne));
+  } catch (e) {
+    console.error(e);
+    return json({ error: "CookBook couldn't come up with ideas right now. Try again in a minute." }, 502);
+  }
+}
+
+export default {
+  fetch: (req: Request, env: Env) => handle(req, env, realDeps),
+} satisfies ExportedHandler<Env>;
