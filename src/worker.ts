@@ -133,7 +133,7 @@ async function read(b: Record<string, unknown>, env: Env, deps: Deps, store: Sto
       if (text) return json({ items: parseItemsText(text), note: null });
       return json({ error: "CookBook couldn't read that photo. Try again with more light, or type the items." }, 422);
     }
-    return json({ items: res.data.items, note: null });
+    return json({ items: res.data.items, skipped: res.data.skipped ?? [], printedCount: res.data.printedCount ?? null, note: null });
   } catch (e) {
     console.error(e);
     if (text) return json({ items: parseItemsText(text), note: null });

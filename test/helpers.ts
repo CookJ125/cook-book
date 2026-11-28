@@ -32,8 +32,8 @@ export async function teardown() {
 /** A stand-in for Claude that returns canned answers and records what it was asked. */
 export class FakeAi extends Ai {
   calls: string[] = [];
-  photo: Awaited<ReturnType<Ai["readPhoto"]>> = { ok: true, data: { items: [] } };
-  text: Awaited<ReturnType<Ai["readText"]>> = { ok: true, data: { items: [] } };
+  photo: Awaited<ReturnType<Ai["readPhoto"]>> = { ok: true, data: { items: [], skipped: [], printedCount: null } };
+  text: Awaited<ReturnType<Ai["readText"]>> = { ok: true, data: { items: [], skipped: [], printedCount: null } };
   idea: Awaited<ReturnType<Ai["ideas"]>> = { ok: true, data: { ready: [], missingOne: [] } };
   lastIdeasInput: { have: string[]; staples: string[] } | null = null;
   constructor() {
