@@ -257,6 +257,8 @@ function photoInput(mode, existing) {
 /** Read one or more photos in turn, then show everything on one review screen. */
 async function readPhotos(files, mode, existing) {
   const found = [...existing];
+  let skipped = [];
+  let printedCount = null;
   let failed = 0;
   let lastError = "";
   for (let n = 0; n < files.length; n++) {
@@ -265,6 +267,8 @@ async function readPhotos(files, mode, existing) {
     try {
       const r = await api("POST", "read", { image: await shrink(files[n], mode === "item" ? 1600 : 2000), mode });
       found.push(...r.items);
+      skipped = skipped.concat(r.skipped || []);
+      if (typeof r.printedCount === "number") printedCount = r.printedCount;
       if (!r.items.length) failed++;
     } catch (e) {
       failed++;
@@ -277,7 +281,7 @@ async function readPhotos(files, mode, existing) {
     toast(lastError || (mode === "receipt" ? "CookBook didn't find any food on that receipt." : "CookBook didn't see any food in that photo."));
     return;
   }
-  go("review", { items: found, mode });
+  go("review", { items: found, mode, skipped, printedCount });
   if (failed) toast(`CookBook couldn't read ${failed === 1 ? "one photo" : `${failed} photos`}. Try ${failed === 1 ? "it" : "them"} again with more light.`);
 }
 
@@ -355,12 +359,28 @@ function review() {
   const n = items.length;
   return [
     back("add", "Cancel"),
-    heading("Check these", "Fix any names, and tap ✕ on anything that's wrong."),
+    heading("Check these", view.mode === "receipt" ? "Same order as your receipt. Fix any names, and tap ✕ on anything that's wrong." : "Fix any names, and tap ✕ on anything that's wrong."),
+    view.mode === "receipt" ? receiptCount(items, view.skipped || [], view.printedCount) : null,
     rows,
     view.mode === "shelf" ? h("label", { class: "btn center" }, icon("camera", 22), "Add another shelf photo", photoInput("shelf", items)) : null,
     h("button", { class: "btn center", onclick: () => { items.push({ name: "", location: "pantry", kind: "level", count: 1 }); view.focus = true; render(); } }, "+ Type one in"),
     h("button", { class: "btn primary center", onclick: save, disabled: n === 0 }, n === 1 ? "Add it" : `Add these ${n}`),
   ];
+}
+
+/** How many things are being added, so it can be checked against the receipt. */
+function receiptCount(items, skipped, printed) {
+  const units = items.filter((i) => i.name.trim()).reduce((sum, i) => sum + (i.kind === "count" && i.location !== "leftovers" ? i.count : 1), 0);
+  const total = units + skipped.length;
+  let check = null;
+  if (typeof printed === "number")
+    check = total === printed
+      ? h("div", { class: "count-ok" }, `✓ Matches the receipt: ${printed} items`)
+      : h("div", { class: "count-off" }, `The receipt says ${printed} items. Check for anything missing.`);
+  return h("div", { class: "card receipt-count" },
+    h("div", { class: "big-n" }, units === 1 ? "Adding 1 item" : `Adding ${units} items`),
+    skipped.length ? h("div", { class: "hint", style: "margin:0" }, `Left out (not food): ${skipped.join(", ")}`) : null,
+    check);
 }
 
 // ----- one item -----
