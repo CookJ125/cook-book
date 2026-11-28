@@ -9,7 +9,15 @@ The Cook family's kitchen list: what's in the pantry, fridge and freezer, what t
 - `src/ai.ts`: the only code that calls Claude: reading receipt and food photos, reading typed or spoken lists, and suggesting kinds of dishes (never recipes).
 - `migrations/`: the database tables.
 
-Everything runs on Cloudflare's free plan. The only cost is Claude calls, capped at 60 a day per household (`AI_DAILY_CAP`).
+Everything runs on Cloudflare's free plan. The only cost is Claude calls, which have three safety caps:
+
+| Setting | Default | What it limits |
+| --- | --- | --- |
+| `AI_DAILY_DOLLARS` | 2 | Estimated AI spend per day, all households together |
+| `AI_MONTHLY_DOLLARS` | 15 | Estimated AI spend per calendar month, all households together |
+| `AI_DAILY_CAP` | 60 | AI calls per household per day |
+
+Each call is also capped at 8,000 output tokens (photos) or 4,000 (typed lists, meal ideas). Spend is estimated from the token counts Claude reports, at Opus 5.5 prices. When a cap is reached, the app says "Why you usin' all my AI?" and typed lists keep working without AI. To change a cap, add it in the Cloudflare dashboard under Workers & Pages → cookbook → Settings → Variables and Secrets (type Text). The hard stop is the prepaid balance on the Anthropic account.
 
 ## Who can open it
 

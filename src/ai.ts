@@ -3,6 +3,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import type { Usage } from "./spend";
 
 const MODEL = "claude-opus-5-5";
 
@@ -34,7 +35,7 @@ const ITEM_RULES = `Rules for each item:
 - Merge duplicate lines into one item with the right count.
 - Leave out anything that isn't food or drink (bags, tax, coupons, paper towels, soap), and totals or store info.`;
 
-export type AiResult<T> = { ok: true; data: T } | { ok: false; reason: "refused" | "unreadable" };
+export type AiResult<T> = ({ ok: true; data: T } | { ok: false; reason: "refused" | "unreadable" }) & { usage?: Usage };
 
 export class Ai {
   constructor(private client: Anthropic) {}
@@ -48,17 +49,22 @@ export class Ai {
     system: string,
     content: Anthropic.MessageParam["content"],
     effort: "low" | "medium",
+    maxTokens: number,
   ): Promise<AiResult<T>> {
     const res = await this.client.messages.parse({
       model: MODEL,
-      max_tokens: 8000,
+      max_tokens: maxTokens,
       system,
       messages: [{ role: "user", content }],
       output_config: { effort, format: zodOutputFormat(schema) },
     });
-    if (res.stop_reason === "refusal") return { ok: false, reason: "refused" };
-    if (!res.parsed_output) return { ok: false, reason: "unreadable" };
-    return { ok: true, data: res.parsed_output };
+    const usage = {
+      input: res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0),
+      output: res.usage.output_tokens,
+    };
+    if (res.stop_reason === "refusal") return { ok: false, reason: "refused", usage };
+    if (!res.parsed_output) return { ok: false, reason: "unreadable", usage };
+    return { ok: true, data: res.parsed_output, usage };
   }
 
   /** A photo of a receipt, of one or a few items, or of a whole shelf, fridge or freezer. */
@@ -77,6 +83,7 @@ export class Ai {
         { type: "text", text: ask },
       ],
       mode === "item" ? "low" : "medium",
+      8000,
     );
   }
 
@@ -87,6 +94,7 @@ export class Ai {
       `You help a family keep track of the food in their house. The person typed or said what they want to add. Split it into items.\n\n${ITEM_RULES}\nIf they say it's a leftover ("leftover chili"), use location leftovers.`,
       [{ type: "text", text: `<said>${text}</said>` }],
       "low",
+      4000,
     );
   }
 
@@ -105,6 +113,7 @@ Suggest KINDS of dishes, by name only, like "Chicken stir-fry", "Tacos", "Breakf
 - Prefer everyday family dishes. Vary them: not five kinds of sandwich.`,
       [{ type: "text", text: `In the house:\n${list(have)}\n\nAlways-have items (in stock):\n${list(staples)}` }],
       "low",
+      4000,
     );
   }
 }
