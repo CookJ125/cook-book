@@ -120,6 +120,15 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .btn.primary .ic { background: rgba(255,255,255,.18); color: #fff; }
 .btn small { display: block; font-weight: 400; font-size: .82rem; opacity: .85; }
 .btn.center { justify-content: center; text-align: center; }
+.review.dup { border: 2px solid var(--primary); }
+.dup-q { display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--radius-small); background: var(--primary-soft); color: var(--ink); }
+.dup-have { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.dup-n { display: grid; justify-items: center; min-width: 76px; padding: 4px 8px; border-radius: var(--radius-small); background: var(--card); font: 800 1.5rem var(--font-body); line-height: 1.1; }
+.dup-n small { font-size: .75rem; font-weight: 600; opacity: .8; }
+.dup-q small { font-size: .85rem; opacity: .85; }
+.dup-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dup-pick button { min-height: 48px; border-radius: var(--radius-small); border: 2px solid var(--line); background: var(--card); color: var(--ink); font: 700 1rem var(--font-body); }
+.dup-pick button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .add-more { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
 .add-more .btn { flex-direction: column; justify-content: center; text-align: center; gap: 8px; margin: 0; padding: 14px 8px; }
 .btn:disabled { opacity: .5; }
