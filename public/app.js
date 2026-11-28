@@ -361,8 +361,26 @@ async function shrink(file, maxSide) {
   }
 }
 
+/** Words that say how something is packed, not what it is. */
+const FILLER = new Set(["a", "an", "the", "of", "and", "can", "jar", "bag", "box", "bottle", "carton", "pack", "package", "container", "tub", "loaf", "some", "small", "large", "big", "open", "opened"]);
+const nameWords = (name) => name.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/)
+  .map((w) => w.replace(/(ies)$/, "y").replace(/(ses|xes|ches|shes|oes)$/, (m) => m.slice(0, -2)).replace(/([^s])s$/, "$1"))
+  .filter((w) => w && !FILLER.has(w));
+
+/** Something already in her kitchen that looks like the same thing (all the words of one name are in the other). */
+function alreadyHave(name) {
+  const mine = nameWords(name);
+  if (!mine.length) return null;
+  const same = (a, b) => a.every((w) => b.includes(w));
+  return state.items.find((i) => { const theirs = nameWords(i.name); return theirs.length && (same(mine, theirs) || same(theirs, mine)); }) || null;
+}
+
 function review() {
   const items = view.items;
+  // A shelf photo shows what's already there, so point out things she has listed already.
+  if (view.mode === "shelf")
+    for (const it of items)
+      if (it.matchId === undefined) { const m = alreadyHave(it.name); it.matchId = m ? m.id : null; it.useSame = !!m; }
   const rows = items.map((it, idx) => {
     const name = h("input", { class: "field", value: it.name, "aria-label": "Name", placeholder: "What is it?", oninput: (e) => { it.name = e.target.value; } });
     if (view.focus && idx === items.length - 1) setTimeout(() => name.focus(), 50);
@@ -378,27 +396,46 @@ function review() {
       h("div", { class: "amt amt3", role: "group", "aria-label": `How much ${it.name}` }, LEVELS.slice(0, 3).map(([lv, label]) => h("button", {
         "data-level": lv, "aria-pressed": (it.level || "full") === lv ? "true" : "false", onclick: () => { it.level = lv; render(); },
       }, label)));
-    return h("div", { class: "review card" },
+    const match = it.matchId ? state.items.find((i) => i.id === it.matchId) : null;
+    const dup = match ? h("div", { class: "dup-q" },
+      h("div", { class: "dup-have" },
+        h("span", {}, h("b", {}, "Already in your kitchen"), h("br"), match.name),
+        h("span", { class: "dup-n" }, match.kind === "count" ? String(match.count) : (LEVELS.find(([lv]) => lv === match.level) || [, "Some"])[1],
+          h("small", {}, `in your ${LOC[match.location].toLowerCase()}`))),
+      h("div", { class: "dup-pick", role: "group", "aria-label": "Same one or new?" },
+        h("button", { "aria-pressed": it.useSame ? "true" : "false", onclick: () => { it.useSame = true; render(); } }, "Same one"),
+        h("button", { "aria-pressed": it.useSame ? "false" : "true", onclick: () => { it.useSame = false; render(); } }, "Add as new")),
+      it.useSame ? h("small", {}, "It won't be added twice. CookBook just updates how much is left.") : null) : null;
+    return h("div", { class: match ? "review card dup" : "review card" },
+      dup,
       h("div", { class: "r1" }, name, h("button", { class: "x", "aria-label": `Remove ${it.name || "this"}`, onclick: () => { items.splice(idx, 1); view.focus = false; render(); } }, "✕")),
       h("div", { class: "r2" }, where, amount),
       howFull);
   });
+  const isSame = (i) => i.matchId && i.useSame && state.items.some((x) => x.id === i.matchId);
   const save = async () => {
+    const keep = keepReview();
     const ready = items.filter((i) => i.name.trim());
     if (!ready.length) return go("add");
+    const plain = ({ name, location, kind, level, count }) => ({ name, location, kind, level, count });
+    const fresh = ready.filter((i) => !isSame(i)).map(plain);
+    const updates = ready.filter(isSame).map((i) => ({ id: i.matchId, before: (({ kind, level, count }) => ({ kind, level, count }))(state.items.find((x) => x.id === i.matchId)), after: { kind: i.kind, level: i.level || "full", count: i.count } }));
     go("busy", { text: "Adding…" });
     try {
-      const r = await api("POST", "items", { items: ready });
+      const r = fresh.length ? await api("POST", "items", { items: fresh }) : { items: [] };
+      for (const u of updates) await api("PATCH", `items/${u.id}`, u.after);
       await refresh();
       go("kitchen");
       const ids = r.items.map((x) => x.id);
-      toast(`Added ${ids.length} ${ids.length === 1 ? "thing" : "things"}`, () => Promise.all(ids.map((id) => api("DELETE", `items/${id}`))));
+      const said = [ids.length ? `Added ${ids.length} ${ids.length === 1 ? "thing" : "things"}` : "", updates.length ? `updated ${updates.length}` : ""].filter(Boolean).join(", ");
+      toast(said.charAt(0).toUpperCase() + said.slice(1), () => Promise.all([...ids.map((id) => api("DELETE", `items/${id}`)), ...updates.map((u) => api("PATCH", `items/${u.id}`, u.before))]));
     } catch (e) {
-      go("review", { items });
+      go("review", keep);
       toast(e.message);
     }
   };
   const n = items.length;
+  const nSame = items.filter(isSame).length;
   return [
     back("add", "Cancel"),
     heading("Check these", view.mode === "receipt" ? "Same order as your receipt. Fix any names, and tap ✕ on anything that's wrong." : "Fix any names, and tap ✕ on anything that's wrong."),
@@ -413,7 +450,7 @@ function review() {
     items.length && items.every((i) => i.location === "leftovers")
       ? h("button", { class: "btn center", onclick: () => { items.push({ name: "", location: "leftovers", kind: "level", count: 1 }); view.focus = true; render(); } }, "+ Another leftover")
       : null,
-    h("button", { class: "btn primary center", onclick: save, disabled: n === 0 }, n === 1 ? "Add it" : `Add these ${n}`),
+    h("button", { class: "btn primary center", onclick: save, disabled: n === 0 }, nSame ? (n === nSame ? `Update ${n === 1 ? "it" : `these ${n}`}` : `Add ${n - nSame}, update ${nSame}`) : n === 1 ? "Add it" : `Add these ${n}`),
   ];
 }
 
