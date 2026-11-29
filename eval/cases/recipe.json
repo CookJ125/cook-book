@@ -1,0 +1,101 @@
+{
+  "_about": "Recipe check: a kitchen, a recipe (typed, dictated, pasted, or a photo), and the right answer per ingredient. status 'either' means more than one answer is fair (not scored). match: words the model's ingredient name must contain (any one phrase).",
+  "kitchens": {
+    "cook": {
+      "items": [
+        ["Flour", "pantry", "level", "half"], ["Sugar", "pantry", "level", "full"], ["Large eggs", "fridge", "count", 6],
+        ["Milk", "fridge", "level", "low"], ["Butter", "fridge", "level", "full"], ["Shredded cheddar", "fridge", "level", "half"],
+        ["Spaghetti", "pantry", "count", 2], ["Elbow macaroni", "pantry", "level", "full"], ["Ground beef", "freezer", "count", 2],
+        ["Chicken breasts", "freezer", "count", 4], ["Yellow onions", "pantry", "count", 3], ["Garlic", "pantry", "level", "low"],
+        ["Diced tomatoes", "pantry", "count", 0], ["Tomato sauce", "pantry", "count", 3], ["Chicken broth", "pantry", "count", 1],
+        ["Rice", "pantry", "level", "full"], ["Black beans", "pantry", "count", 2], ["Sour cream", "fridge", "level", "half"],
+        ["Tortillas", "fridge", "level", "full"], ["Baking soda", "pantry", "level", "full"], ["Vanilla extract", "pantry", "level", "low"],
+        ["Chocolate chips", "pantry", "level", "gone"], ["Ketchup", "fridge", "level", "half"], ["Lettuce", "fridge", "level", "gone"],
+        ["Carrots", "fridge", "level", "half"], ["Celery", "fridge", "level", "low"], ["Leftover chili", "leftovers", "level", "full"],
+        ["Frozen peas", "freezer", "level", "full"], ["Parmesan cheese", "fridge", "level", "low"], ["Olive oil", "pantry", "level", "half"]
+      ],
+      "staples": ["Salt", "Baking powder", "Cinnamon"],
+      "outStaples": ["Cinnamon"]
+    },
+    "sparse": {
+      "items": [["Peanut butter", "pantry", "level", "half"], ["White bread", "pantry", "level", "gone"], ["Strawberry jam", "fridge", "level", "full"]],
+      "staples": [],
+      "outStaples": []
+    }
+  },
+  "cases": [
+    { "id": "cookies-typed", "kitchen": "cook",
+      "text": "2 1/4 cups all-purpose flour, 1 tsp baking soda, 1 tsp salt, 1 cup butter softened, 3/4 cup sugar, 3/4 cup packed brown sugar, 1 tsp vanilla extract, 2 large eggs, 2 cups chocolate chips",
+      "expect": [
+        { "match": ["flour"], "status": "have" }, { "match": ["baking soda"], "status": "have" }, { "match": ["salt"], "status": "have" },
+        { "match": ["butter"], "status": "have" }, { "match": ["^sugar", "white sugar", "granulated"], "status": "have" },
+        { "match": ["brown sugar"], "status": "missing" }, { "match": ["vanilla"], "status": "low" }, { "match": ["egg"], "status": "have" },
+        { "match": ["chocolate chip"], "status": "missing" } ] },
+    { "id": "chili-dictated", "kitchen": "cook",
+      "text": "ground beef onion garlic to cans of diced tomatoes chili powder and kidney beans",
+      "expect": [
+        { "match": ["beef"], "status": "have" }, { "match": ["onion"], "status": "have" }, { "match": ["garlic"], "status": "low" },
+        { "match": ["tomato"], "status": "missing" }, { "match": ["chili powder"], "status": "missing" }, { "match": ["kidney"], "status": "missing" } ] },
+    { "id": "mac-general-words", "kitchen": "cook",
+      "text": "pasta, cheese, milk, butter, flour",
+      "expect": [
+        { "match": ["pasta", "macaroni"], "status": "have" }, { "match": ["cheese", "cheddar"], "status": "have" }, { "match": ["milk"], "status": "low" },
+        { "match": ["butter"], "status": "have" }, { "match": ["flour"], "status": "have" } ] },
+    { "id": "alfredo-specific-kinds", "kitchen": "cook",
+      "text": "1 cup heavy cream, 1 cup grated parmesan, 12 oz fettuccine, 2 tbsp fresh parsley, 3 cloves garlic, black pepper",
+      "expect": [
+        { "match": ["cream"], "status": "missing" }, { "match": ["parmesan"], "status": "low" }, { "match": ["fettuccine"], "status": "missing" },
+        { "match": ["parsley"], "status": "missing" }, { "match": ["garlic"], "status": "low" }, { "match": ["pepper"], "status": "have" } ] },
+    { "id": "soup-with-water", "kitchen": "cook",
+      "text": "1 lb boneless skinless chicken breasts\n2 carrots, diced\n2 stalks celery\n1 onion\n6 cups chicken broth\n1 cup egg noodles\nsalt and pepper to taste\n2 cups water",
+      "expect": [
+        { "match": ["chicken breast", "chicken"], "status": "have", "not": ["broth"] }, { "match": ["carrot"], "status": "have" }, { "match": ["celery"], "status": "low" },
+        { "match": ["onion"], "status": "have" }, { "match": ["broth", "stock"], "status": "have" }, { "match": ["noodle"], "status": "missing" },
+        { "match": ["salt"], "status": "have" }, { "match": ["pepper"], "status": "have" } ],
+      "forbid": ["water"] },
+    { "id": "tacos", "kitchen": "cook",
+      "text": "Ground beef, taco seasoning, tortillas, shredded lettuce, sour cream, shredded cheese, salsa",
+      "expect": [
+        { "match": ["beef"], "status": "have" }, { "match": ["taco seasoning", "seasoning"], "status": "missing" }, { "match": ["tortilla"], "status": "have" },
+        { "match": ["lettuce"], "status": "missing" }, { "match": ["sour cream"], "status": "have" }, { "match": ["cheese", "cheddar"], "status": "have" },
+        { "match": ["salsa"], "status": "missing" } ] },
+    { "id": "french-toast-out-staple", "kitchen": "cook",
+      "text": "French toast: bread, eggs, milk, cinnamon, vanilla, butter, maple syrup",
+      "expect": [
+        { "match": ["bread"], "status": "missing" }, { "match": ["egg"], "status": "have" }, { "match": ["milk"], "status": "low" },
+        { "match": ["cinnamon"], "status": "missing" }, { "match": ["vanilla"], "status": "low" }, { "match": ["butter"], "status": "have" },
+        { "match": ["syrup"], "status": "missing" } ],
+      "forbid": ["french toast"] },
+    { "id": "stir-fry", "kitchen": "cook",
+      "text": "chicken, rice, soy sauce, frozen peas, carrots, garlic, vegetable oil, 2 eggs",
+      "expect": [
+        { "match": ["chicken"], "status": "have" }, { "match": ["rice"], "status": "have" }, { "match": ["soy"], "status": "missing" },
+        { "match": ["peas"], "status": "have" }, { "match": ["carrot"], "status": "have" }, { "match": ["garlic"], "status": "low" },
+        { "match": ["oil"], "status": "either" }, { "match": ["egg"], "status": "have" } ] },
+    { "id": "pancakes-typos", "kitchen": "cook",
+      "text": "flower, bakeing powder, suger, milk, eggs, melted buter",
+      "expect": [
+        { "match": ["flour"], "status": "have" }, { "match": ["baking powder"], "status": "have" }, { "match": ["sugar"], "status": "have" },
+        { "match": ["milk"], "status": "low" }, { "match": ["egg"], "status": "have" }, { "match": ["butter"], "status": "have" } ] },
+    { "id": "pbj-sparse", "kitchen": "sparse",
+      "text": "peanut butter and jelly sandwich: bread, peanut butter, grape jelly",
+      "expect": [
+        { "match": ["bread"], "status": "missing" }, { "match": ["peanut butter"], "status": "have" }, { "match": ["jelly"], "status": "missing" } ] },
+    { "id": "not-a-recipe", "kitchen": "cook", "text": "what's the weather tomorrow", "expect": [], "expectEmpty": true },
+    { "id": "pasted-with-steps", "kitchen": "cook",
+      "text": "Easy Vanilla Cake\nIngredients\n2 cups flour\n1 1/2 cups sugar\n3 eggs\n1 cup milk\n1/2 cup butter, melted\n2 tsp baking powder\nDirections\nPreheat the oven to 350°F. Grease a 9x13 pan. Mix the flour and sugar, then beat in the eggs, milk and butter. Bake 30 minutes. Serves 12.",
+      "expect": [
+        { "match": ["flour"], "status": "have" }, { "match": ["sugar"], "status": "have" }, { "match": ["egg"], "status": "have" },
+        { "match": ["milk"], "status": "low" }, { "match": ["butter"], "status": "have" }, { "match": ["baking powder"], "status": "have" } ] },
+    { "id": "photo-meatloaf-card", "kitchen": "cook", "image": "recipe-meatloaf.jpg",
+      "expect": [
+        { "match": ["beef"], "status": "have" }, { "match": ["crumb"], "status": "missing" }, { "match": ["onion"], "status": "have" },
+        { "match": ["egg"], "status": "have" }, { "match": ["milk"], "status": "low" }, { "match": ["ketchup"], "status": "have" },
+        { "match": ["salt"], "status": "have" }, { "match": ["pepper"], "status": "have" } ] },
+    { "id": "photo-banana-bread-page", "kitchen": "cook", "image": "recipe-banana-bread.jpg",
+      "expect": [
+        { "match": ["banana"], "status": "missing" }, { "match": ["butter"], "status": "have" }, { "match": ["baking soda"], "status": "have" },
+        { "match": ["salt"], "status": "have" }, { "match": ["brown sugar"], "status": "missing" }, { "match": ["egg"], "status": "have" },
+        { "match": ["vanilla"], "status": "low" }, { "match": ["flour"], "status": "have" }, { "match": ["walnut", "nut"], "status": "missing" } ] }
+  ]
+}

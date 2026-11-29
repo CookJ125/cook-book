@@ -40,3 +40,17 @@ Results go to `eval/results/<time>/`: `summary.md` (the tables) and `results.jso
 An item counts as found when the model's name contains all the words of one of the key's phrases.
 Recall = key items found. Precision = listed items that matched the key (extras count against it, so on
 busy shelf photos read the extras before trusting it). Place and count are checked on found items only.
+
+## Recipe check (on the subscription, not the API)
+
+`recipe.eval.ts` tests "Check a recipe" without spending API money. It writes the app's real prompt for each case in
+`cases/recipe.json`, Claude Code helpers running the model under test answer them, and it scores the answers with the
+app's own have / low / missing rules.
+
+```
+STEP=prepare OUT=eval/results/recipe npx vitest run --config eval/vitest.config.ts eval/recipe.eval.ts
+# helpers write eval/results/recipe/answers/<case>.<n>.json
+STEP=score   OUT=eval/results/recipe npx vitest run --config eval/vitest.config.ts eval/recipe.eval.ts
+```
+
+The two recipe photos in `fixtures/recipes/` are drawn by `tools/make_recipes.py`.

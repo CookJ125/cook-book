@@ -131,3 +131,83 @@ export function kitchenList(items: { name: string; location: Location; kind: Kin
   };
   return items.map((i) => `${i.name} | ${i.location} | ${amount(i)}`).join("\n");
 }
+
+// ---------- recipe check ----------
+
+type KitchenItem = { id: number; name: string; location: Location; kind: Kind; level: Level; count: number };
+
+/** Something she could cook with: a kitchen item, an always-have item, or a basic every kitchen has. */
+export interface OnHand {
+  name: string;
+  from: "item" | "staple" | "basic";
+  item?: KitchenItem;
+  out?: boolean; // an always-have item she marked as out (it's on To buy)
+}
+
+/** Assumed in every kitchen unless her list says otherwise, as meal ideas do. Water is left out by the AI. */
+const BASICS: [string, RegExp][] = [
+  ["Salt", /\bsalt\b/i],
+  ["Black pepper", /\b(black pepper|peppercorns?)\b|^pepper$/i],
+  ["Cooking oil", /\boil\b/i],
+];
+
+/** Everything the recipe check can match against. */
+export function onHandList(items: KitchenItem[], staples: { id: number; name: string }[], outStapleIds: Set<number>): OnHand[] {
+  const list: OnHand[] = [
+    ...items.map((item) => ({ name: item.name, from: "item" as const, item })),
+    ...staples.map((s) => ({ name: s.name, from: "staple" as const, out: outStapleIds.has(s.id) })),
+  ];
+  for (const [name, re] of BASICS) if (!list.some((x) => re.test(x.name))) list.push({ name, from: "basic" });
+  return list;
+}
+
+export type RecipeStatus = "have" | "low" | "missing";
+export interface CheckedIngredient {
+  name: string;
+  status: RecipeStatus;
+  /** What she has for it: "Flour · Pantry · Half". For missing ones, what ran out. */
+  found: { name: string; where: string; amount: string; itemId?: number }[];
+  /** Missing only: close things she has, like "Milk" for buttermilk. */
+  similar: string[];
+  /** Ran out of it (it's on her list as Gone or 0, or an always-have item marked out). */
+  ranOut: boolean;
+}
+
+const usable = (x: OnHand) => (x.from === "item" ? (x.item!.kind === "count" ? x.item!.count > 0 : x.item!.level !== "gone") : !x.out);
+const isLow = (x: OnHand) => x.from === "item" && x.item!.location !== "leftovers" && x.item!.kind === "level" && x.item!.level === "low";
+
+function describeOnHand(x: OnHand) {
+  if (x.from === "basic") return { name: x.name, where: "Basics", amount: "" };
+  if (x.from === "staple") return { name: x.name, where: "Always have", amount: x.out ? "Out" : "" };
+  const i = x.item!;
+  const where = i.location[0].toUpperCase() + i.location.slice(1);
+  const amount = i.location === "leftovers" ? "" : i.kind === "count" ? (i.count > 0 ? String(i.count) : "Gone") : i.level[0].toUpperCase() + i.level.slice(1);
+  return { name: i.name, where, amount, itemId: i.id };
+}
+
+/**
+ * Decide have / low / missing from the AI's matches. The AI only says which names are the
+ * same food; the amounts come from her list, so a Low or Gone item is never called "have".
+ */
+export function checkRecipe(onHand: OnHand[], matched: { name: string; have: string[]; similar: string[] }[]): CheckedIngredient[] {
+  const byName = new Map<string, OnHand[]>();
+  for (const x of onHand) byName.set(x.name.toLowerCase(), [...(byName.get(x.name.toLowerCase()) ?? []), x]);
+  const lookup = (names: string[]) => [...new Set(names.map((n) => n.toLowerCase()))].flatMap((n) => byName.get(n) ?? []);
+  const seen = new Set<string>();
+  const out: CheckedIngredient[] = [];
+  for (const m of matched) {
+    const name = cleanName(m.name);
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    const hits = lookup(m.have);
+    const ok = hits.filter(usable);
+    const plenty = ok.filter((x) => !isLow(x));
+    if (plenty.length) out.push({ name, status: "have", found: plenty.map(describeOnHand), similar: [], ranOut: false });
+    else if (ok.length) out.push({ name, status: "low", found: ok.map(describeOnHand), similar: [], ranOut: false });
+    else {
+      const similar = lookup(m.similar).filter(usable).map((x) => x.name);
+      out.push({ name, status: "missing", found: hits.map(describeOnHand), similar: [...new Set(similar)], ranOut: hits.length > 0 });
+    }
+  }
+  return out;
+}

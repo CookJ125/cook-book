@@ -279,3 +279,76 @@ describe("asking what's in the kitchen", () => {
     delete env.AI_DAILY_CAP;
   });
 });
+
+describe("checking a recipe", () => {
+  const ing = (name: string, have: string[] = [], similar: string[] = []) => ({ name, have, similar });
+
+  it("sorts ingredients into have, low and missing from her real amounts", async () => {
+    await api.post("/api/items", { items: [
+      { name: "Flour", level: "half" }, { name: "Milk", level: "low" }, { name: "Large eggs", kind: "count", count: 0 },
+      { name: "Sugar" },
+    ] });
+    const eggs = (await api.get("/api/state")).body.items.find((i: any) => i.name === "Large eggs");
+    await api.patch(`/api/items/${eggs.id}`, { count: 0 });
+    await api.post("/api/staples", { name: "Butter" });
+    ai.recipeOut = { ok: true, data: { ingredients: [
+      ing("Flour", ["Flour"]), ing("Milk", ["Milk"]), ing("Eggs", ["Large eggs"]), ing("Butter", ["Butter"]),
+      ing("Brown sugar", [], ["Sugar"]), ing("Vanilla"), ing("Salt", ["Salt"]), ing("Made-up", ["Not on her list"]),
+    ] } };
+    const r = await api.post("/api/recipe", { text: "  2 cups flour, milk, 2 eggs, butter, brown sugar, vanilla, salt " });
+    expect(r.status).toBe(200);
+    expect(ai.lastRecipe!.text).toBe("2 cups flour, milk, 2 eggs, butter, brown sugar, vanilla, salt");
+    // Basics are offered when her list doesn't have them.
+    expect(ai.lastRecipe!.kitchen).toEqual(expect.arrayContaining(["Flour", "Butter", "Salt", "Black pepper", "Cooking oil"]));
+    const by = Object.fromEntries(r.body.ingredients.map((i: any) => [i.name, i]));
+    expect(by.Flour.status).toBe("have");
+    expect(by.Flour.found[0]).toMatchObject({ name: "Flour", where: "Pantry", amount: "Half" });
+    expect(by.Milk.status).toBe("low");
+    expect(by.Eggs).toMatchObject({ status: "missing", ranOut: true });
+    expect(by.Butter.status).toBe("have");
+    expect(by["Brown sugar"]).toMatchObject({ status: "missing", similar: ["Sugar"], ranOut: false });
+    expect(by.Vanilla.status).toBe("missing");
+    expect(by.Salt.status).toBe("have");
+    expect(by["Made-up"]).toMatchObject({ status: "missing", ranOut: false }); // a name not on her list never counts
+  });
+
+  it("counts an always-have item she marked out as missing", async () => {
+    const { staple } = (await api.post("/api/staples", { name: "Eggs" })).body;
+    await api.post("/api/tobuy", { name: "Eggs", staple_id: staple.id });
+    ai.recipeOut = { ok: true, data: { ingredients: [ing("Eggs", ["Eggs"])] } };
+    const r = await api.post("/api/recipe", { text: "eggs" });
+    expect(r.body.ingredients[0]).toMatchObject({ status: "missing", ranOut: true });
+  });
+
+  it("doesn't add a basic her list already covers", async () => {
+    await api.post("/api/items", { items: [{ name: "Olive oil", level: "gone" }, { name: "Kosher salt" }] });
+    ai.recipeOut = { ok: true, data: { ingredients: [ing("Olive oil", ["Olive oil"])] } };
+    await api.post("/api/recipe", { text: "olive oil" });
+    expect(ai.lastRecipe!.kitchen).not.toContain("Cooking oil");
+    expect(ai.lastRecipe!.kitchen).not.toContain("Salt");
+    expect(ai.lastRecipe!.kitchen).toContain("Black pepper");
+  });
+
+  it("takes a photo instead of text", async () => {
+    ai.recipeOut = { ok: true, data: { ingredients: [ing("Rice")] } };
+    const r = await api.post("/api/recipe", { image: "abc" });
+    expect(r.status).toBe(200);
+    expect(ai.lastRecipe).toMatchObject({ text: "", image: "abc" });
+  });
+
+  it("needs text or a photo, and says so when nothing was found", async () => {
+    expect((await api.post("/api/recipe", { text: " " })).status).toBe(400);
+    expect(ai.calls).toEqual([]);
+    const r = await api.post("/api/recipe", { text: "hello" });
+    expect(r.status).toBe(422);
+    expect(r.body.error).toMatch(/didn't find any ingredients/);
+  });
+
+  it("uses James's message when the AI is capped", async () => {
+    env.AI_DAILY_CAP = "0";
+    const r = await api.post("/api/recipe", { text: "flour" });
+    expect(r.status).toBe(503);
+    expect(r.body.error).toMatch(/^Why you usin' all my AI\? Checking recipes is done for today/);
+    delete env.AI_DAILY_CAP;
+  });
+});

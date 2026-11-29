@@ -1,7 +1,7 @@
 // HTTP entry point: checks the household key, then routes /api/* requests.
 // Everything else is the app's static files (public/), served by Cloudflare.
 import { Ai } from "./ai";
-import { checkIdeas, kitchenList, parseItemsText } from "./logic";
+import { checkIdeas, checkRecipe, kitchenList, onHandList, parseItemsText } from "./logic";
 import { capReached, capsFrom, recordSpend, type Usage } from "./spend";
 import { BadInput, findHousehold, Store } from "./store";
 
@@ -77,6 +77,7 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
     if (resource === "read" && m === "POST") return await read(await body(), env, deps, store);
     if (resource === "ideas" && m === "POST") return await ideas(env, deps, store);
     if (resource === "ask" && m === "POST") return await ask(await body(), env, deps, store);
+    if (resource === "recipe" && m === "POST") return await recipe(await body(), env, deps, store);
   } catch (e) {
     if (e instanceof BadInput) return json({ error: e.message }, 400);
     console.error(e);
@@ -179,6 +180,32 @@ async function ask(b: Record<string, unknown>, env: Env, deps: Deps, store: Stor
   } catch (e) {
     console.error(e);
     return json({ error: "CookBook couldn't answer right now. Try again in a minute." }, 502);
+  }
+}
+
+/** A recipe's ingredients, sorted into have / low / don't have. Nothing is saved here. */
+async function recipe(b: Record<string, unknown>, env: Env, deps: Deps, store: Store): Promise<Response> {
+  const text = typeof b.text === "string" ? b.text.trim().slice(0, 3000) : "";
+  const image = typeof b.image === "string" ? b.image : "";
+  if (!text && !image) throw new BadInput("text or image is required");
+  if (image.length > MAX_IMAGE_B64) throw new BadInput("That photo is too big.");
+  const { items, staples, tobuy } = await store.state();
+  const onHand = onHandList(items, staples, new Set(tobuy.filter((t) => t.staple_id !== null).map((t) => t.staple_id as number)));
+
+  const ai = await aiOrNull(env, deps, store);
+  if (ai === null) return json({ error: "Checking a recipe isn't turned on yet." }, 503);
+  if (!(ai instanceof Ai)) return json({ error: cappedMessage(ai, "Checking recipes is") }, 503);
+  try {
+    const res = await ai.recipe([...new Set(onHand.map((x) => x.name))], text, image || undefined);
+    await record(env, res.usage);
+    if (!res.ok) return json({ error: image ? "CookBook couldn't read that recipe. Try a clearer photo, or type the ingredients." : "CookBook couldn't check that. Try again." }, 422);
+    const ingredients = checkRecipe(onHand, res.data.ingredients);
+    if (!ingredients.length)
+      return json({ error: image ? "CookBook didn't find any ingredients in that photo. Try again, or type them." : "CookBook didn't find any ingredients. List them with commas." }, 422);
+    return json({ ingredients });
+  } catch (e) {
+    console.error(e);
+    return json({ error: "CookBook couldn't check that right now. Try again in a minute." }, 502);
   }
 }
 
