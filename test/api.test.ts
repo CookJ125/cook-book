@@ -352,3 +352,39 @@ describe("checking a recipe", () => {
     delete env.AI_DAILY_CAP;
   });
 });
+
+describe("ideas from foods she lists", () => {
+  const dish = (name: string, uses: string[], also: [string, string[]][] = []) => ({ dish: name, uses, also: also.map(([n, have]) => ({ name: n, have })) });
+
+  it("checks each dish's other key ingredients against her kitchen", async () => {
+    await api.post("/api/items", { items: [{ name: "Long grain rice" }, { name: "Soy sauce", level: "low" }] });
+    ai.cookOut = { ok: true, data: { dishes: [
+      dish("Chicken fried rice", ["chicken", "broccoli"], [["Rice", ["Long grain rice"]], ["Soy sauce", ["Soy sauce"]], ["Eggs", []]]),
+      dish("", ["chicken"]),
+      dish("Nothing she named", []),
+    ] } };
+    const r = await api.post("/api/cookwith", { text: "  chicken, broccoli " });
+    expect(r.status).toBe(200);
+    expect(ai.lastCookWith!.listed).toBe("chicken, broccoli");
+    expect(ai.lastCookWith!.kitchen).toEqual(expect.arrayContaining(["Long grain rice", "Salt"]));
+    expect(r.body.dishes).toHaveLength(1);
+    const [d] = r.body.dishes;
+    expect(d.uses).toEqual(["chicken", "broccoli"]);
+    expect(d.also.map((a: any) => [a.name, a.status])).toEqual([["Rice", "have"], ["Soy sauce", "low"], ["Eggs", "missing"]]);
+  });
+
+  it("needs text, and says so when no dishes came back", async () => {
+    expect((await api.post("/api/cookwith", { text: " " })).status).toBe(400);
+    expect(ai.calls).toEqual([]);
+    const r = await api.post("/api/cookwith", { text: "hello" });
+    expect(r.status).toBe(422);
+  });
+
+  it("uses James's message when the AI is capped", async () => {
+    env.AI_DAILY_CAP = "0";
+    const r = await api.post("/api/cookwith", { text: "chicken" });
+    expect(r.status).toBe(503);
+    expect(r.body.error).toMatch(/^Why you usin' all my AI\? Meal ideas are done for today/);
+    delete env.AI_DAILY_CAP;
+  });
+});
