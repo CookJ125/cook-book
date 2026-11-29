@@ -1,5 +1,5 @@
-// The three things Claude does for Cookbook: read a photo, read typed or spoken
-// text, and suggest kinds of dishes. Each returns plain data; nothing here writes.
+// What Claude does for Cookbook: read a photo, read typed or spoken text, suggest
+// kinds of dishes, answer "do I have…?", and check a recipe. Each returns plain data; nothing here writes.
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
@@ -47,6 +47,22 @@ const RecipeOut = z.object({
   ),
 });
 export type RecipeOut = z.infer<typeof RecipeOut>;
+
+const CookWithOut = z.object({
+  dishes: z.array(
+    z.object({
+      dish: z.string().describe("A kind of dish, by name only, e.g. 'Chicken fried rice'"),
+      uses: z.array(z.string()).describe("Which of the foods she listed this dish uses, in her words"),
+      also: z.array(
+        z.object({
+          name: z.string().describe("Another key ingredient the dish needs, plain name, no amounts"),
+          have: z.array(z.string()).describe("Exact names from the kitchen list that are this ingredient"),
+        }),
+      ).describe("Other key ingredients beyond what she listed, at most 3"),
+    }),
+  ),
+});
+export type CookWithOut = z.infer<typeof CookWithOut>;
 
 const ITEM_RULES = `Rules for each item:
 - name: the plain name a home cook would use. Expand store abbreviations ("GV WHL MLK GAL" -> "Whole milk"). No brands unless the brand is the product's usual name. No sizes or prices.
@@ -141,6 +157,29 @@ Suggest KINDS of dishes, by name only, like "Chicken stir-fry", "Tacos", "Breakf
       [{ type: "text", text: `In the house:\n${list(have)}\n\nAlways-have items (in stock):\n${list(staples)}` }],
       "low",
       4000,
+    );
+  }
+
+  /** Kinds of dishes built around foods she names, never recipes. */
+  cookWith(listed: string, kitchen: string[]): Promise<AiResult<CookWithOut>> {
+    const list = kitchen.length ? kitchen.map((x) => `- ${x}`).join("\n") : "(empty)";
+    return this.run(
+      CookWithOut,
+      `You help a home cook who plans her own meals. She names some foods she wants to use up or cook with, typed or spoken (expect typos and dictation mistakes). Suggest dishes built around them. She is not comfortable with technology.
+
+Suggest KINDS of dishes, by name only, like "Chicken stir-fry", "Tacos", "Beef and broccoli". Never write recipes, steps, or amounts.
+
+Rules:
+- 5 to 8 dishes. Each must use at least one food she named; prefer dishes that use several of them together. Lead with the dishes that use the most of her foods.
+- uses: the foods she named that the dish uses, in plain words with dictation slips fixed ("chicken thighs", "broccoli").
+- also: the other key ingredients the dish needs, at most 3, the things it can't be made without. Skip salt, pepper, water and cooking oil. Prefer dishes whose other ingredients are on her kitchen list.
+- have: for each "also" ingredient, every name on her kitchen list that IS that ingredient, copied exactly. Match loosely on wording ("onion" = "Yellow onion", "cheese" = "Shredded cheddar"), but a different food or form doesn't count ("chicken broth" is not "Chicken breast"). Empty when the list has none.
+- Prefer everyday family dishes. Vary them: not five kinds of sandwich.
+- If she named no foods at all, return an empty list.`,
+      [{ type: "text", text: `Kitchen list:\n${list}\n\n<foods>${listed}</foods>` }],
+      "low",
+      3000,
+      ASK_MODEL,
     );
   }
 

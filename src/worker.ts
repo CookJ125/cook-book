@@ -78,6 +78,7 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
     if (resource === "ideas" && m === "POST") return await ideas(env, deps, store);
     if (resource === "ask" && m === "POST") return await ask(await body(), env, deps, store);
     if (resource === "recipe" && m === "POST") return await recipe(await body(), env, deps, store);
+    if (resource === "cookwith" && m === "POST") return await cookWith(await body(), env, deps, store);
   } catch (e) {
     if (e instanceof BadInput) return json({ error: e.message }, 400);
     console.error(e);
@@ -206,6 +207,35 @@ async function recipe(b: Record<string, unknown>, env: Env, deps: Deps, store: S
   } catch (e) {
     console.error(e);
     return json({ error: "CookBook couldn't check that right now. Try again in a minute." }, 502);
+  }
+}
+
+/** Dishes built around foods she names, each with the other key things it needs checked against her kitchen. */
+async function cookWith(b: Record<string, unknown>, env: Env, deps: Deps, store: Store): Promise<Response> {
+  const text = typeof b.text === "string" ? b.text.trim().slice(0, 1000) : "";
+  if (!text) throw new BadInput("text is required");
+  const { items, staples, tobuy } = await store.state();
+  const onHand = onHandList(items, staples, new Set(tobuy.filter((t) => t.staple_id !== null).map((t) => t.staple_id as number)));
+
+  const ai = await aiOrNull(env, deps, store);
+  if (ai === null) return json({ error: "Meal ideas aren't turned on yet." }, 503);
+  if (!(ai instanceof Ai)) return json({ error: cappedMessage(ai, "Meal ideas are") }, 503);
+  try {
+    const res = await ai.cookWith(text, [...new Set(onHand.map((x) => x.name))]);
+    await record(env, res.usage);
+    if (!res.ok) return json({ error: "CookBook couldn't come up with ideas. Try again." }, 502);
+    const dishes = res.data.dishes
+      .filter((d) => d.dish.trim() && d.uses.length)
+      .map((d) => ({
+        dish: d.dish.trim(),
+        uses: d.uses,
+        also: checkRecipe(onHand, d.also.slice(0, 3).map((a) => ({ name: a.name, have: a.have, similar: [] }))),
+      }));
+    if (!dishes.length) return json({ error: "CookBook didn't find any foods in that. List them with commas, like: chicken, rice, broccoli." }, 422);
+    return json({ dishes });
+  } catch (e) {
+    console.error(e);
+    return json({ error: "CookBook couldn't come up with ideas right now. Try again in a minute." }, 502);
   }
 }
 

@@ -1,5 +1,5 @@
 // CookBook: the whole app in one file. No build step.
-// Tabs: Kitchen (the list), Add, Ideas, To buy. Other screens: ask, recipe, type, review, item, staples, busy.
+// Tabs: Kitchen (the list), Add, Ideas, To buy. Other screens: ask, recipe, cookWith, type, review, item, staples, busy.
 "use strict";
 
 // ---------- setup ----------
@@ -119,10 +119,10 @@ const wordmark = () => h("span", { class: "wordmark" }, h("span", { class: "cook
 // ---------- screens ----------
 
 const TABS = [["kitchen", "Kitchen"], ["add", "Add"], ["ideas", "Ideas"], ["tobuy", "To buy"]];
-const TAB_OF = { kitchen: "kitchen", ask: "kitchen", item: "kitchen", add: "add", typeIt: "add", review: "add", ideas: "ideas", recipe: "ideas", tobuy: "tobuy", staples: "tobuy" };
+const TAB_OF = { kitchen: "kitchen", ask: "kitchen", item: "kitchen", add: "add", typeIt: "add", review: "add", ideas: "ideas", recipe: "ideas", cookWith: "ideas", tobuy: "tobuy", staples: "tobuy" };
 
 function render() {
-  const screens = { kitchen, ask, recipe, add, typeIt, review, item, tobuy, staples, ideas, busy };
+  const screens = { kitchen, ask, recipe, cookWith, add, typeIt, review, item, tobuy, staples, ideas, busy };
   const app = document.getElementById("app");
   app.replaceChildren(...[(screens[view.name] || kitchen)()].flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
   renderTabs();
@@ -568,6 +568,8 @@ function ideas() {
   ];
   return [
     heading("What can I make?", "From what you have now"),
+    h("button", { class: "btn", onclick: () => go("cookWith") },
+      h("span", { class: "ic" }, icon("ideas")), h("span", {}, "Cook with these", h("small", {}, "Name some foods, get ideas"))),
     h("button", { class: "btn", onclick: () => go("recipe") },
       h("span", { class: "ic" }, icon("recipe")), h("span", {}, "Check a recipe", h("small", {}, "Do I have what it needs?"))),
     body,
@@ -602,6 +604,57 @@ function toggleStaple(s, out) {
     view = { name: "ideas", result: keep };
   });
   if (!out) toast(`${s.name} added to To buy`);
+}
+
+// ----- cook with these -----
+
+function cookWith() {
+  const box = h("textarea", { class: "field", placeholder: "Like: chicken, rice, broccoli", "aria-label": "Foods to cook with" }, view.text || "");
+  if (!view.result && !view.loading && !view.text) setTimeout(() => box.focus(), 50);
+  const r = view.result;
+  return [
+    back("ideas"),
+    heading("Cook with these", "What do you want to use? Type it, or tap the 🎤 microphone on the keyboard and say it."),
+    box,
+    h("button", { class: "btn primary center", style: "margin-top:12px", disabled: view.loading, onclick: () => { const t = box.value.trim(); if (t) loadCookWith(t); } }, "Get ideas"),
+    view.loading ? h("div", { class: "busy" }, h("div", { class: "spinner" }), "Thinking of dishes…") : null,
+    view.error ? h("div", { class: "error" }, view.error) : null,
+    r ? h("div", { class: "cook-results" }, r.dishes.map(cookDish)) : null,
+  ];
+}
+
+async function loadCookWith(text) {
+  view = { name: "cookWith", text, loading: true };
+  render();
+  try {
+    const r = await api("POST", "cookwith", { text });
+    if (view.name === "cookWith") { view = { name: "cookWith", text, result: r }; render(); document.querySelector(".cook-results")?.scrollIntoView({ behavior: "smooth" }); }
+  } catch (e) {
+    if (view.name === "cookWith") { view = { name: "cookWith", text, error: e.message }; render(); }
+  }
+}
+
+function cookDish(d) {
+  const onToBuy = (name) => state.tobuy.some((t) => t.name.toLowerCase() === name.toLowerCase());
+  const missing = d.also.filter((a) => a.status === "missing");
+  const toAdd = missing.filter((a) => !onToBuy(a.name));
+  const addMissing = async () => {
+    const added = [];
+    try {
+      for (const a of toAdd) added.push((await api("POST", "tobuy", { name: a.name })).entry.id);
+      await refresh();
+      toast(`Added ${added.length === 1 ? toAdd[0].name : `${added.length} things`} to To buy`, () => Promise.all(added.map((id) => api("DELETE", `tobuy/${id}`))));
+    } catch (e) {
+      toast(e.message);
+    }
+  };
+  return h("div", { class: "idea card" },
+    h("b", {}, d.dish),
+    h("div", { class: "chips" },
+      d.uses.map((u) => h("span", {}, u)),
+      d.also.map((a) => h("span", { class: a.status === "missing" ? "miss" : a.status === "low" ? "low" : null }, a.status === "missing" ? `Need ${a.name.toLowerCase()}` : a.status === "low" ? `${a.name} (low)` : a.name))),
+    missing.length && !toAdd.length ? h("span", { class: "hint", style: "margin:0" }, "On your To buy list") : null,
+    toAdd.length ? h("button", { class: "small-btn", onclick: addMissing }, toAdd.length === 1 ? `+ Add ${toAdd[0].name.toLowerCase()} to To buy` : `+ Add these ${toAdd.length} to To buy`) : null);
 }
 
 // ----- check a recipe -----
