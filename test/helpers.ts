@@ -38,6 +38,8 @@ export class FakeAi extends Ai {
   lastIdeasInput: { have: string[]; staples: string[] } | null = null;
   answer: Awaited<ReturnType<Ai["ask"]>> = { ok: true, data: { answer: "", matches: [] } };
   lastAsk: { kitchen: string; question: string } | null = null;
+  recipeOut: Awaited<ReturnType<Ai["recipe"]>> = { ok: true, data: { ingredients: [] } };
+  lastRecipe: { kitchen: string[]; text: string; image?: string } | null = null;
   constructor() {
     super({} as Anthropic);
   }
@@ -58,6 +60,11 @@ export class FakeAi extends Ai {
     this.calls.push("ask");
     this.lastAsk = { kitchen, question };
     return this.answer;
+  }
+  override async recipe(kitchen: string[], text: string, image?: string) {
+    this.calls.push("recipe");
+    this.lastRecipe = { kitchen, text, image };
+    return this.recipeOut;
   }
 }
 

@@ -220,3 +220,15 @@ textarea.field { min-height: 8rem; resize: vertical; }
 .receipt-count .big-n { font: 700 1.2rem var(--font-head); }
 .count-ok { color: var(--full); background: var(--full-soft); border-radius: var(--radius-small); padding: 6px 10px; font-weight: 700; }
 .count-off { color: var(--low); background: var(--low-soft); border-radius: var(--radius-small); padding: 6px 10px; font-weight: 700; }
+
+/* Recipe check: status always shown with a word (the section label), color is extra */
+.recipe-sum { padding: 14px 16px; margin: 16px 0 4px; font: 700 1.2rem var(--font-head); border-left: 6px solid var(--primary); }
+.recipe-sum.all { border-left-color: var(--full); }
+.ings { padding: 2px 14px; }
+.ing { display: grid; gap: 2px; padding: 12px 0 12px 14px; border-bottom: 1px solid var(--line); position: relative; }
+.ing:last-child { border-bottom: 0; }
+.ing::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 5px; border-radius: 3px; background: var(--full); }
+.ing.low::before { background: var(--low); }
+.ing.missing::before { background: var(--primary); }
+.ing b { font-size: 1.05rem; }
+.ing small { color: var(--ink-2); font-size: .85rem; }

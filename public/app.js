@@ -1,5 +1,5 @@
 // CookBook: the whole app in one file. No build step.
-// Tabs: Kitchen (the list), Add, Ideas, To buy. Other screens: ask, type, review, item, staples, busy.
+// Tabs: Kitchen (the list), Add, Ideas, To buy. Other screens: ask, recipe, type, review, item, staples, busy.
 "use strict";
 
 // ---------- setup ----------
@@ -59,6 +59,7 @@ const ICONS = {
   keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   bowl: '<path d="M4 12h16a8 8 0 0 1-16 0z"/><path d="M7 9h10"/>',
+  recipe: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   shelf: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18"/><path d="M7 12V8h3v4M14 12V7h3v5M6 21v-5h4v5M14 21v-6h3v6"/>',
 };
 function icon(name, size = 26) {
@@ -118,10 +119,10 @@ const wordmark = () => h("span", { class: "wordmark" }, h("span", { class: "cook
 // ---------- screens ----------
 
 const TABS = [["kitchen", "Kitchen"], ["add", "Add"], ["ideas", "Ideas"], ["tobuy", "To buy"]];
-const TAB_OF = { kitchen: "kitchen", ask: "kitchen", item: "kitchen", add: "add", typeIt: "add", review: "add", ideas: "ideas", tobuy: "tobuy", staples: "tobuy" };
+const TAB_OF = { kitchen: "kitchen", ask: "kitchen", item: "kitchen", add: "add", typeIt: "add", review: "add", ideas: "ideas", recipe: "ideas", tobuy: "tobuy", staples: "tobuy" };
 
 function render() {
-  const screens = { kitchen, ask, add, typeIt, review, item, tobuy, staples, ideas, busy };
+  const screens = { kitchen, ask, recipe, add, typeIt, review, item, tobuy, staples, ideas, busy };
   const app = document.getElementById("app");
   app.replaceChildren(...[(screens[view.name] || kitchen)()].flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
   renderTabs();
@@ -567,6 +568,8 @@ function ideas() {
   ];
   return [
     heading("What can I make?", "From what you have now"),
+    h("button", { class: "btn", onclick: () => go("recipe") },
+      h("span", { class: "ic" }, icon("recipe")), h("span", {}, "Check a recipe", h("small", {}, "Do I have what it needs?"))),
     body,
     state.staples.length ? [
       h("h2", { class: "label" }, "Out of something?"),
@@ -599,6 +602,91 @@ function toggleStaple(s, out) {
     view = { name: "ideas", result: keep };
   });
   if (!out) toast(`${s.name} added to To buy`);
+}
+
+// ----- check a recipe -----
+
+function recipe() {
+  const box = h("textarea", { class: "field", placeholder: "Like: 2 cups flour, 3 eggs, butter, brown sugar", "aria-label": "What the recipe needs" }, view.text || "");
+  if (!view.result && !view.loading && !view.text) setTimeout(() => box.focus(), 50);
+  const check = () => { const t = box.value.trim(); if (t) checkRecipe({ text: t }); };
+  const r = view.result;
+  const photo = h("label", { class: "btn" }, h("span", { class: "ic" }, icon("camera")),
+    h("span", {}, "Photo of the recipe", h("small", {}, "A recipe card or a page")),
+    h("input", { type: "file", accept: "image/*", class: "sr", onchange: async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try { checkRecipe({ image: await shrink(f, 2000) }, true); } catch (err) { toast(err.message); }
+    } }));
+  return [
+    back("ideas"),
+    heading("Check a recipe", "List what the recipe needs. Type it, or tap the 🎤 microphone on the keyboard and read it out."),
+    box,
+    h("button", { class: "btn primary center", style: "margin-top:12px", disabled: view.loading, onclick: check }, "Check my kitchen"),
+    r || view.loading ? null : photo,
+    view.loading ? h("div", { class: "busy" }, h("div", { class: "spinner" }), view.photo ? "Reading the recipe…" : "Checking your kitchen…") : null,
+    view.error ? h("div", { class: "error" }, view.error) : null,
+    r ? recipeResult(r.ingredients) : null,
+  ];
+}
+
+async function checkRecipe(body, isPhoto) {
+  const text = body.text || view.text || "";
+  view = { name: "recipe", text, loading: true, photo: isPhoto };
+  render();
+  try {
+    const r = await api("POST", "recipe", body);
+    // A photo's ingredients go in the box, so she can see what was read and fix it.
+    const shown = isPhoto ? r.ingredients.map((i) => i.name).join(", ") : text;
+    if (view.name === "recipe") { view = { name: "recipe", text: shown, result: r }; render(); document.querySelector(".recipe-sum")?.scrollIntoView({ behavior: "smooth" }); }
+  } catch (e) {
+    if (view.name === "recipe") { view = { name: "recipe", text, error: e.message }; render(); }
+  }
+}
+
+function recipeResult(list) {
+  const missing = list.filter((i) => i.status === "missing");
+  const low = list.filter((i) => i.status === "low");
+  const have = list.filter((i) => i.status === "have");
+  const onToBuy = (name) => state.tobuy.some((t) => t.name.toLowerCase() === name.toLowerCase());
+  const toAdd = missing.filter((i) => !onToBuy(i.name));
+  const where = (f) => [f.where, f.amount].filter(Boolean).join(", ");
+  const row = (i) => {
+    let sub;
+    if (i.status === "missing") {
+      sub = [i.ranOut ? "You ran out" : null, i.similar.length ? `You have ${i.similar.join(", ")}` : null, onToBuy(i.name) ? "On your To buy list" : null].filter(Boolean).join(". ");
+    } else sub = i.found.map((f) => (f.name.toLowerCase() === i.name.toLowerCase() ? where(f) : `${f.name}: ${where(f)}`)).join(" · ");
+    return h("div", { class: `ing ${i.status}` }, h("b", {}, i.name), sub ? h("small", {}, sub) : null);
+  };
+  const addMissing = async () => {
+    const added = [];
+    try {
+      for (const i of toAdd) added.push((await api("POST", "tobuy", { name: i.name })).entry.id);
+      await refresh();
+      toast(`Added ${added.length === 1 ? toAdd[0].name : `${added.length} things`} to To buy`, () => Promise.all(added.map((id) => api("DELETE", `tobuy/${id}`))));
+    } catch (e) {
+      toast(e.message);
+      refresh().catch(() => {});
+    }
+  };
+  const nHave = have.length + low.length;
+  return [
+    h("div", { class: `card recipe-sum ${missing.length ? "" : "all"}` },
+      missing.length ? `You have ${nHave} of ${list.length}. Missing ${missing.length}.` : `You have everything${low.length ? ", but some is low" : ""}.`),
+    missing.length ? [
+      h("h2", { class: "label" }, "You don't have"),
+      h("div", { class: "card ings" }, missing.map(row)),
+      toAdd.length ? h("button", { class: "btn primary center", onclick: addMissing },
+        toAdd.length === 1 ? `Add ${toAdd[0].name.toLowerCase()} to To buy` : `Add these ${toAdd.length} to To buy`) : null,
+    ] : null,
+    low.length ? [
+      h("h2", { class: "label" }, "Running low"),
+      h("div", { class: "card ings" }, low.map(row)),
+      h("p", { class: "hint" }, "Low things are already on your To buy list."),
+    ] : null,
+    have.length ? [h("h2", { class: "label" }, "You have"), h("div", { class: "card ings" }, have.map(row))] : null,
+    h("button", { class: "btn center", style: "margin-top:1rem", onclick: () => go("recipe") }, "Check another recipe"),
+  ];
 }
 
 // ---------- start ----------

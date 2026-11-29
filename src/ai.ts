@@ -7,7 +7,7 @@ import type { Usage } from "./spend";
 
 // Sonnet: matched Opus on mom's receipts and items at half the cost (model test, 2026-11-28).
 const MODEL = "claude-sonnet-5-5";
-// Answering "do I have…?" from her own list is easy and frequent, so it uses the small, cheap model.
+// Answering "do I have…?" and checking a recipe's ingredients from her own list is easy and frequent, so it uses the small, cheap model.
 const ASK_MODEL = "claude-haiku-5-5";
 
 const ItemsOut = z.object({
@@ -36,6 +36,17 @@ const AskOut = z.object({
   matches: z.array(z.string()).describe("Exact names from the kitchen list that the answer is about"),
 });
 export type AskOut = z.infer<typeof AskOut>;
+
+const RecipeOut = z.object({
+  ingredients: z.array(
+    z.object({
+      name: z.string().describe("The ingredient's plain name, without amounts, e.g. 'All-purpose flour'"),
+      have: z.array(z.string()).describe("Exact names from the kitchen list that are this ingredient"),
+      similar: z.array(z.string()).describe("Exact names from the kitchen list that are close but not the same, only when have is empty"),
+    }),
+  ),
+});
+export type RecipeOut = z.infer<typeof RecipeOut>;
 
 const ITEM_RULES = `Rules for each item:
 - name: the plain name a home cook would use. Expand store abbreviations ("GV WHL MLK GAL" -> "Whole milk"). No brands unless the brand is the product's usual name. No sizes or prices.
@@ -153,6 +164,34 @@ Rules:
       [{ type: "text", text: `Kitchen list (name | where | amount):\n${kitchen || "(empty)"}\n\n<question>${question}</question>` }],
       "low",
       1000,
+      ASK_MODEL,
+    );
+  }
+
+  /** A recipe's ingredients (typed, spoken, or a photo of the recipe), each matched to her kitchen list. */
+  recipe(kitchen: string[], text: string, jpegBase64?: string): Promise<AiResult<RecipeOut>> {
+    const list = kitchen.length ? kitchen.map((x) => `- ${x}`).join("\n") : "(empty)";
+    const content: Anthropic.ContentBlockParam[] = [];
+    if (jpegBase64) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: jpegBase64 } });
+    content.push({
+      type: "text",
+      text: `Kitchen list:\n${list}\n\n${jpegBase64 ? "The recipe is in the photo." : ""}${text ? `<recipe>${text}</recipe>` : ""}`,
+    });
+    return this.run(
+      RecipeOut,
+      `You help a home cook check whether she has what a recipe needs. She gives you the recipe's ingredients, typed, spoken (expect typos and dictation mistakes), or as a photo of a recipe card or page. You match each one to her kitchen list. She is not comfortable with technology.
+
+Rules:
+- ingredients: each ingredient the recipe needs, once, in the recipe's order. Split combined lines ("salt and pepper" is two). Leave out water, and leave out anything that isn't an ingredient (steps, oven temperatures, serving notes). If she wrote only food names, those are the ingredients.
+- name: the plain name, with words that matter for buying it ("Brown sugar", "Chicken broth", "Shredded mozzarella"), but no amounts, sizes or prep words ("2 cups flour, sifted" is "Flour"; "3 cloves garlic, minced" is "Garlic"). Fix dictation slips ("cream a wheat" is "Cream of Wheat").
+- have: every name on her kitchen list that IS this ingredient, copied exactly. Match loosely on wording: singular and plural, brand names, size or prep words ("large eggs" = "Eggs", "unsalted butter" = "Butter", "boneless chicken breasts" = "Chicken breast"). A general recipe word is covered by any specific kind she has ("cheese" = "Shredded cheddar"; "pasta" = "Spaghetti"; "onion" = "Yellow onion").
+- But a recipe that names a specific kind is NOT covered by a different kind or a different form: "brown sugar" is not "Sugar", "buttermilk" is not "Milk", "chicken broth" is not "Chicken breast", "fresh basil" is not "Dried basil", "diced tomatoes" is not "Tomato sauce", "heavy cream" is not "Sour cream". Put those in similar instead.
+- similar: only when have is empty, names from the list she might use instead, copied exactly. Leave it empty when nothing is close.
+- Never put a name in have or similar that isn't on the kitchen list. If the list has nothing for an ingredient, both are empty.
+- If there's no recipe or no ingredients at all, return an empty list.`,
+      content,
+      "low",
+      3000,
       ASK_MODEL,
     );
   }

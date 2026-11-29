@@ -17,7 +17,7 @@ Everything runs on Cloudflare's free plan. The only cost is Claude calls, which 
 | `AI_MONTHLY_DOLLARS` | 15 | Estimated AI spend per calendar month, all households together |
 | `AI_DAILY_CAP` | 60 | AI calls per household per day |
 
-Each call is also capped at 8,000 output tokens (photos), 4,000 (typed lists, meal ideas) or 1,000 (Ask). Photos, typed lists and meal ideas use Opus 5.5. Ask ("Do I have any eggs?") uses Haiku 5.5, which costs about a tenth of a cent per question. Spend is estimated from the token counts Claude reports, at each model's list prices. When a cap is reached, the app says "Why you usin' all my AI?" and typed lists keep working without AI. To change a cap, add it in the Cloudflare dashboard under Workers & Pages → cookbook → Settings → Variables and Secrets (type Text). The hard stop is the prepaid balance on the Anthropic account.
+Each call is also capped at 8,000 output tokens (photos), 4,000 (typed lists, meal ideas) 3,000 (recipe check) or 1,000 (Ask). Photos, typed lists and meal ideas use Opus 5.5. Ask ("Do I have any eggs?") and Check a recipe use Haiku 5.5, which costs about a tenth of a cent per question. Spend is estimated from the token counts Claude reports, at each model's list prices. When a cap is reached, the app says "Why you usin' all my AI?" and typed lists keep working without AI. To change a cap, add it in the Cloudflare dashboard under Workers & Pages → cookbook → Settings → Variables and Secrets (type Text). The hard stop is the prepaid balance on the Anthropic account.
 
 ## Who can open it
 
